@@ -1,9 +1,11 @@
 import { Loader2, Settings } from 'lucide-react';
 import { lazy, Suspense } from 'react';
+import AccountMenu from './components/AccountMenu';
 import CharacterHeader from './components/CharacterHeader';
 import LogFormModal from './components/LogFormModal';
 import LogHistoryTable from './components/LogHistoryTable';
 import SettingsModal from './components/SettingsModal';
+import SyncNotice from './components/SyncNotice';
 import TimerPanel from './components/TimerPanel';
 import ToastContainer from './components/ToastContainer';
 import { useMapleLog } from './context/MapleLogContext';
@@ -42,9 +44,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Logo />
           <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 sm:inline">
-              게스트 모드 · 이 기기에 저장
-            </span>
+            <AccountMenu />
             <button type="button" className="btn-ghost" onClick={() => setSettingsOpen(true)} aria-label="설정">
               <Settings className="size-4" aria-hidden />
               <span className="hidden sm:inline">설정</span>
@@ -59,6 +59,7 @@ export default function App() {
         </div>
       ) : (
         <main className="mx-auto max-w-7xl space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+          <SyncNotice />
           <CharacterHeader />
           <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
             <aside className="lg:sticky lg:top-20 lg:self-start">

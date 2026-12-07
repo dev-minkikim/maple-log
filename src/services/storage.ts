@@ -20,10 +20,13 @@ import {
  *   deleteCharacter    → delete from characters (hunting_logs.character_id → NULL)
  *   getLogs            → select * from hunting_logs order by hunted_at desc
  *   createLog / updateLog / deleteLog
+ *   bulkCreateLogs     → insert into hunting_logs values (...), (...)  (게스트 기록 이전용)
  *   getSettings / updateSettings → user_settings (없으면 기본값)
  *
- * Phase 2에서는 `SupabaseRepository implements MapleLogRepository`를 만들고
- * 하단 `repository` export만 교체하면 된다.
+ * 구현체
+ *   - LocalStorageRepository (이 파일): 게스트 모드
+ *   - SupabaseRepository (supabaseRepository.ts): 로그인 시 클라우드 동기화
+ * 어떤 구현을 쓸지는 AuthContext의 세션 상태에 따라 main.tsx 의 DataProvider 가 결정한다.
  */
 export interface MapleLogRepository {
   getCharacters(): Promise<Character[]>;
@@ -32,6 +35,7 @@ export interface MapleLogRepository {
 
   getLogs(): Promise<HuntingLog[]>;
   createLog(input: HuntingLogInsert): Promise<HuntingLog>;
+  bulkCreateLogs(inputs: HuntingLogInsert[]): Promise<HuntingLog[]>;
   updateLog(id: UUID, patch: HuntingLogUpdate): Promise<HuntingLog>;
   deleteLog(id: UUID): Promise<void>;
 
@@ -174,6 +178,15 @@ export class LocalStorageRepository implements MapleLogRepository {
     return log;
   }
 
+  async bulkCreateLogs(inputs: HuntingLogInsert[]): Promise<HuntingLog[]> {
+    inputs.forEach(assertValidLog);
+    const logs = readJson<HuntingLog[]>(STORAGE_KEYS.logs, []);
+    const now = new Date().toISOString();
+    const created = inputs.map((input) => ({ ...input, id: generateId(), user_id: this.userId, created_at: now }));
+    writeJson(STORAGE_KEYS.logs, [...logs, ...created]);
+    return created;
+  }
+
   async updateLog(id: UUID, patch: HuntingLogUpdate): Promise<HuntingLog> {
     const logs = readJson<HuntingLog[]>(STORAGE_KEYS.logs, []);
     const idx = logs.findIndex((l) => l.id === id);
@@ -206,15 +219,39 @@ export class LocalStorageRepository implements MapleLogRepository {
 }
 
 /** DB CHECK 제약과 동일한 검증 */
-function assertValidLog(log: HuntingLogInsert): void {
+export function assertValidLog(log: HuntingLogInsert): void {
   if (!log.hunting_ground.trim()) throw new Error('사냥터를 입력해주세요.');
   if (!Number.isInteger(log.duration_minutes) || log.duration_minutes <= 0) {
     throw new Error('소요 시간은 1분 이상의 정수여야 합니다.');
   }
 }
 
-/** 앱 전역에서 사용하는 저장소 인스턴스 (Phase 2: Supabase 구현으로 교체) */
-export const repository: MapleLogRepository = new LocalStorageRepository();
+/** 게스트 모드 저장소 (로그인 전 / Supabase 미설정 시) */
+export const localRepository: MapleLogRepository = new LocalStorageRepository();
+
+/** 이 기기에 남아 있는 게스트 데이터 (로그인 후 계정으로 가져오기 대상) */
+export const guestData = {
+  count(): { characters: number; logs: number; hasSettings: boolean } {
+    return {
+      characters: readJson<Character[]>(STORAGE_KEYS.characters, []).length,
+      logs: readJson<HuntingLog[]>(STORAGE_KEYS.logs, []).length,
+      hasSettings: localStorage.getItem(STORAGE_KEYS.settings) !== null,
+    };
+  },
+  isEmpty(): boolean {
+    const c = guestData.count();
+    return c.characters === 0 && c.logs === 0;
+  },
+  clear(): void {
+    for (const key of [STORAGE_KEYS.characters, STORAGE_KEYS.logs, STORAGE_KEYS.settings]) {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        /* noop */
+      }
+    }
+  },
+};
 
 /* ------------------------------------------------------------------ */
 /* 기기 로컬 전용 상태 (DB 동기화 대상 아님)                              */

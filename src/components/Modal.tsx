@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ModalProps {
   open: boolean;
@@ -37,7 +38,8 @@ export default function Modal({ open, title, icon, onClose, children, footer, ma
 
   if (!open) return null;
 
-  return (
+  // body 로 포털: 조상에 backdrop-filter/transform 이 있으면 fixed 가 그 조상 기준으로 잘리기 때문
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden />
       <div
@@ -69,6 +71,7 @@ export default function Modal({ open, title, icon, onClose, children, footer, ma
           </footer>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

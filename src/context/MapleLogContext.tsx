@@ -24,8 +24,11 @@ import {
   type UserSettingsUpdate,
   type UUID,
 } from '../types/maple';
-import { generateId, localPrefs, repository, sortLogsDesc, type MapleLogRepository } from '../services/storage';
+import { generateId, localPrefs, localRepository, sortLogsDesc, type MapleLogRepository } from '../services/storage';
+import { importGuestData, type GuestImportResult } from '../services/migration';
 import { isSameLocalMonth } from '../utils/format';
+
+export type StorageMode = 'guest' | 'cloud';
 
 /* ------------------------------------------------------------------ */
 /* Context 값 정의                                                      */
@@ -33,6 +36,13 @@ import { isSameLocalMonth } from '../utils/format';
 
 interface MapleLogContextValue {
   ready: boolean;
+  /** guest = localStorage, cloud = Supabase */
+  storageMode: StorageMode;
+  /** 데이터 로드 실패 메시지 (DB 미구성·네트워크 오류 등) */
+  loadError: string | null;
+  reload: () => Promise<void>;
+  /** 게스트 데이터를 현재(클라우드) 저장소로 이전 */
+  importGuestData: () => Promise<GuestImportResult>;
 
   characters: Character[];
   selectedCharacterId: UUID | null;
@@ -74,13 +84,15 @@ const DEFAULT_TOAST_DURATION = 5000;
 
 export function MapleLogProvider({
   children,
-  repo = repository,
+  repo = localRepository,
 }: {
   children: ReactNode;
-  /** 테스트·Phase 2 교체용 주입 지점 */
+  /** 저장소 주입 지점: 게스트(localRepository) 또는 로그인 시 SupabaseRepository */
   repo?: MapleLogRepository;
 }) {
+  const storageMode: StorageMode = repo === localRepository ? 'guest' : 'cloud';
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [logs, setLogs] = useState<HuntingLog[]>([]);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
@@ -92,27 +104,39 @@ export function MapleLogProvider({
   const [logForm, setLogForm] = useState<LogFormState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  /* ---- 초기 로드 ---- */
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [c, l, s] = await Promise.all([repo.getCharacters(), repo.getLogs(), repo.getSettings()]);
-        if (cancelled) return;
-        setCharacters(c);
-        setLogs(l);
-        setSettings(s);
-        setSelectedCharacterId((prev) => (prev && c.some((x) => x.id === prev) ? prev : (c[0]?.id ?? null)));
-      } catch (err) {
-        console.error('[MapleLog] 데이터 로드 실패', err);
-      } finally {
-        if (!cancelled) setReady(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  /* ---- 로드 ---- */
+  const loadSeq = useRef(0);
+  const reload = useCallback(async () => {
+    const seq = ++loadSeq.current; // 늦게 도착한 이전 요청 결과 무시
+    try {
+      const [c, l, s] = await Promise.all([repo.getCharacters(), repo.getLogs(), repo.getSettings()]);
+      if (seq !== loadSeq.current) return;
+      setCharacters(c);
+      setLogs(l);
+      setSettings(s);
+      setLoadError(null);
+      setSelectedCharacterId((prev) => (prev && c.some((x) => x.id === prev) ? prev : (c[0]?.id ?? null)));
+    } catch (err) {
+      console.error('[MapleLog] 데이터 로드 실패', err);
+      if (seq === loadSeq.current) setLoadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (seq === loadSeq.current) setReady(true);
+    }
   }, [repo]);
+
+  useEffect(() => {
+    void reload();
+    return () => {
+      loadSeq.current++; // 언마운트·저장소 교체 시 진행 중 결과 폐기
+    };
+  }, [reload]);
+
+  const importGuest = useCallback(async () => {
+    if (repo === localRepository) throw new Error('로그인 후에 가져올 수 있어요.');
+    const result = await importGuestData(localRepository, repo);
+    await reload();
+    return result;
+  }, [repo, reload]);
 
   useEffect(() => {
     if (ready) localPrefs.setUi({ selectedCharacterId });
@@ -232,6 +256,10 @@ export function MapleLogProvider({
   const value = useMemo<MapleLogContextValue>(
     () => ({
       ready,
+      storageMode,
+      loadError,
+      reload,
+      importGuestData: importGuest,
       characters,
       selectedCharacterId,
       selectedCharacter,
@@ -257,6 +285,10 @@ export function MapleLogProvider({
     }),
     [
       ready,
+      storageMode,
+      loadError,
+      reload,
+      importGuest,
       characters,
       selectedCharacterId,
       selectedCharacter,
