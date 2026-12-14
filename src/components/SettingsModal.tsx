@@ -30,7 +30,8 @@ function SectionTitle({ icon, title, desc }: { icon: ReactNode; title: string; d
 }
 
 export default function SettingsModal() {
-  const { settings, characters, updateSettings, setSettingsOpen, pushToast } = useMapleLog();
+  const { ready, loadError, settings, characters, updateSettings, setSettingsOpen, pushToast } = useMapleLog();
+  const blocked = !ready || Boolean(loadError);
   const close = () => setSettingsOpen(false);
 
   const [defaultPrice, setDefaultPrice] = useState(formatIntegerInput(String(settings.default_fragment_price)));
@@ -68,9 +69,10 @@ export default function SettingsModal() {
   };
 
   const onSave = async () => {
+    if (blocked || saving) return;
     setError(null);
     const dp = parseNumberInput(defaultPrice);
-    if (dp === null || dp <= 0) return setError('기본 조각 단가를 입력해주세요.');
+    if (dp === null || !Number.isSafeInteger(dp) || dp <= 0) return setError('기본 조각 단가를 입력해주세요.');
 
     const worldPrices: Record<string, number> = {};
     for (const row of worldRows) {
@@ -78,7 +80,7 @@ export default function SettingsModal() {
       const p = parseNumberInput(row.price);
       if (!w && p === null) continue;
       if (!w) return setError('월드 이름이 비어 있는 단가가 있어요.');
-      if (p === null || p <= 0) return setError(`${w} 월드 단가를 확인해주세요.`);
+      if (p === null || !Number.isSafeInteger(p) || p <= 0) return setError(`${w} 월드 단가를 확인해주세요.`);
       if (worldPrices[w] !== undefined) return setError(`${w} 월드가 중복되었어요.`);
       worldPrices[w] = Math.round(p);
     }
@@ -116,7 +118,7 @@ export default function SettingsModal() {
           <button type="button" className="btn-ghost" onClick={close}>
             취소
           </button>
-          <button type="button" className="btn-primary min-w-20" onClick={onSave} disabled={saving}>
+          <button type="button" className="btn-primary min-w-20" onClick={onSave} disabled={saving || blocked}>
             저장
           </button>
         </>

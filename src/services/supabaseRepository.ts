@@ -10,7 +10,7 @@ import {
   type UserSettingsUpdate,
   type UUID,
 } from '../types/maple';
-import { assertValidLog, sortLogsDesc, type MapleLogRepository } from './storage';
+import { assertValidLog, assertValidLogPatch, type GuestLogInsert, sortLogsDesc, type MapleLogRepository } from './storage';
 
 /**
  * Phase 2: Supabase(PostgreSQL) 저장소.
@@ -96,12 +96,14 @@ export class SupabaseRepository implements MapleLogRepository {
     return normalizeLog(data);
   }
 
-  async bulkCreateLogs(inputs: HuntingLogInsert[]): Promise<HuntingLog[]> {
+  async bulkCreateLogs(inputs: GuestLogInsert[]): Promise<HuntingLog[]> {
     inputs.forEach(assertValidLog);
     const created: HuntingLog[] = [];
     for (let i = 0; i < inputs.length; i += INSERT_CHUNK) {
       const chunk = inputs.slice(i, i + INSERT_CHUNK).map((l) => ({ ...l, user_id: this.userId }));
-      const { data, error } = await this.db.from('hunting_logs').insert(chunk).select('*');
+      const { data, error } = await this.db.from('hunting_logs')
+        .upsert(chunk, { onConflict: 'user_id,guest_log_id', ignoreDuplicates: true })
+        .select('*');
       if (error) throw toError(error, '기록을 일괄 저장하지 못했습니다.');
       created.push(...(data ?? []).map(normalizeLog));
     }
@@ -109,6 +111,7 @@ export class SupabaseRepository implements MapleLogRepository {
   }
 
   async updateLog(id: UUID, patch: HuntingLogUpdate): Promise<HuntingLog> {
+    assertValidLogPatch(patch);
     // HuntingLogUpdate 타입에는 id / user_id / created_at 이 없어 변경 불가
     const { data, error } = await this.db
       .from('hunting_logs')
@@ -118,9 +121,7 @@ export class SupabaseRepository implements MapleLogRepository {
       .select('*')
       .single();
     if (error) throw toError(error, '기록을 수정하지 못했습니다.');
-    const log = normalizeLog(data);
-    assertValidLog(log);
-    return log;
+    return normalizeLog(data);
   }
 
   async deleteLog(id: UUID): Promise<void> {

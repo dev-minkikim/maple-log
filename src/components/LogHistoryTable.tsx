@@ -39,7 +39,7 @@ function DeleteButton({ onConfirm, compact = false }: { onConfirm: () => void; c
 
 function Rates({ log }: { log: HuntingLog }) {
   const parts: string[] = [];
-  if (log.exp_gained_percent != null && log.exp_gained_percent > 0) parts.push(`경험치 +${formatNumber(log.exp_gained_percent, 2)}%`);
+  if (log.exp_gained_percent != null && log.exp_gained_percent > 0) parts.push(`경험치 +${formatNumber(log.exp_gained_percent, 3)}%`);
   if (log.meso_rate) parts.push(`메획 ${log.meso_rate}%`);
   if (log.drop_rate) parts.push(`아획 ${log.drop_rate}%`);
   if (parts.length === 0) return null;

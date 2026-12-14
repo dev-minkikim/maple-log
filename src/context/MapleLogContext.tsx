@@ -68,7 +68,7 @@ interface MapleLogContextValue {
 
   logForm: LogFormState | null;
   openLogForm: (req?: LogFormRequest) => void;
-  closeLogForm: () => void;
+  closeLogForm: (key: string) => void;
 
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
@@ -244,9 +244,22 @@ export function MapleLogProvider({
 
   /* ---- 필터 / 모달 ---- */
   const setFilter = useCallback((patch: Partial<DashboardFilter>) => setFilterState((f) => ({ ...f, ...patch })), []);
-  // 호출마다 고유 key → 이미 열린 새 기록 모달도 새 prefill 값으로 리마운트
-  const openLogForm = useCallback((req: LogFormRequest = {}) => setLogForm({ ...req, key: generateId() }), []);
-  const closeLogForm = useCallback(() => setLogForm(null), []);
+  // 토스트 등에서 새 요청이 와도 작성·저장 중인 폼을 교체하지 않는다.
+  const activeFormKey = useRef<string | null>(null);
+  const openLogForm = useCallback((req: LogFormRequest = {}) => {
+    if (activeFormKey.current !== null) {
+      pushToast({ kind: 'info', title: '이미 기록 작성 창이 열려 있어요', message: '현재 기록을 저장하거나 닫은 뒤 다시 시도해주세요.' });
+      return;
+    }
+    const key = generateId();
+    activeFormKey.current = key;
+    setLogForm({ ...req, key });
+  }, [pushToast]);
+  const closeLogForm = useCallback((key: string) => {
+    if (activeFormKey.current !== key) return;
+    activeFormKey.current = null;
+    setLogForm(null);
+  }, []);
 
   const selectedCharacter = useMemo(
     () => characters.find((c) => c.id === selectedCharacterId) ?? null,

@@ -2,8 +2,8 @@
  * 도메인 타입 정의.
  *
  * `Character`, `HuntingLog`, `UserSettings` 는 spec.md 4장의 PostgreSQL(Supabase) 스키마와
- * 컬럼명·nullable 여부까지 1:1로 대응한다. Phase 2에서 Supabase 클라이언트가 돌려주는 row를
- * 변환 없이 그대로 사용할 수 있도록 snake_case를 유지한다.
+ * 컬럼명을 따라 snake_case를 유지한다. 게스트의 user_id는 null이며,
+ * 이전 중복 방지용 guest_log_id는 전송 시에만 추가한다.
  *
  * - UUID / TIMESTAMPTZ  → string (ISO 8601)
  * - BIGINT / INT / NUMERIC → number (메소는 최대 수조 단위로 Number.MAX_SAFE_INTEGER 이내)
@@ -50,7 +50,7 @@ export interface HuntingLog {
   sol_erda_fragments: number;
   /** 기록 저장 시점의 조각 단가 스냅샷 */
   fragment_unit_price: number;
-  /** NUMERIC(6,2), 선택 입력 */
+  /** NUMERIC(7,3), 선택 입력 */
   exp_gained_percent: number | null;
   meso_rate: number | null;
   drop_rate: number | null;
@@ -130,6 +130,7 @@ export function characterInsertFromApi(res: NexonCharacterResponse): CharacterIn
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'completed';
 
 export interface PersistedTimerState {
+  sessionId: UUID | null;
   status: TimerStatus;
   targetMs: number;
   /** 일시정지 전까지 누적된 시간 */

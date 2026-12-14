@@ -36,7 +36,7 @@ function Logo() {
 }
 
 export default function App() {
-  const { ready, logForm, settingsOpen, setSettingsOpen } = useMapleLog();
+  const { ready, loadError, logForm, settingsOpen, setSettingsOpen } = useMapleLog();
 
   return (
     <div className="min-h-dvh">
@@ -45,7 +45,7 @@ export default function App() {
           <Logo />
           <div className="flex items-center gap-2">
             <AccountMenu />
-            <button type="button" className="btn-ghost" onClick={() => setSettingsOpen(true)} aria-label="설정">
+            <button type="button" className="btn-ghost" disabled={!ready || Boolean(loadError)} onClick={() => setSettingsOpen(true)} aria-label="설정">
               <Settings className="size-4" aria-hidden />
               <span className="hidden sm:inline">설정</span>
             </button>

@@ -1,7 +1,7 @@
 import { Bell, BellOff, FlaskConical, NotebookPen, Pause, Play, RotateCcw, Square, Timer } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMapleLog } from '../context/MapleLogContext';
-import { TIMER_PRESETS, useJaehoekTimer } from '../hooks/useJaehoekTimer';
+import { TIMER_PRESETS, useJaehoekTimer, type TimerCompleteInfo } from '../hooks/useJaehoekTimer';
 import type { TimerStatus } from '../types/maple';
 import { formatClock, formatDuration } from '../utils/format';
 
@@ -17,9 +17,12 @@ const RING_C = 2 * Math.PI * RING_R;
 const DEFAULT_TITLE = 'MapleLog · 재획 기록';
 
 export default function TimerPanel() {
-  const { settings, pushToast, openLogForm, selectedCharacterId, setSettingsOpen } = useMapleLog();
+  const { ready, loadError, settings, pushToast, openLogForm, selectedCharacter, setSettingsOpen } = useMapleLog();
 
-  const openRecordRef = useRef<() => void>(() => undefined);
+  // selectedCharacter는 현재 캐릭터 목록에서 선택 ID를 찾은 결과다.
+  const currentCharacterId = useRef<string | null>(null);
+  currentCharacterId.current = selectedCharacter?.id ?? null;
+  const resetCompletedRef = useRef<(id: string) => void>(() => undefined);
 
   const onDopingAlert = useCallback(
     (step: number) => {
@@ -33,15 +36,26 @@ export default function TimerPanel() {
     [pushToast, settings.doping_alert_interval_min],
   );
 
-  const onComplete = useCallback(() => {
+  const recordAction = ({ sessionId, elapsedMs, sessionStartedAt }: TimerCompleteInfo) => {
+    const prefill = {
+      duration_minutes: Math.max(1, Math.round(elapsedMs / 60_000)),
+      hunted_at: new Date(sessionStartedAt ?? Date.now()).toISOString(),
+    };
+    return () => openLogForm({
+      prefill: { ...prefill, character_id: currentCharacterId.current },
+      onSaved: () => resetCompletedRef.current(sessionId),
+    });
+  };
+
+  const onComplete = (info: TimerCompleteInfo) => {
     pushToast({
       kind: 'complete',
       title: '재획 완료!',
       message: '수고하셨어요. 이번 사냥 결과를 기록해보세요.',
       durationMs: 20_000,
-      action: { label: '이 시간으로 기록하기', onClick: () => openRecordRef.current() },
+      action: { label: '이 시간으로 기록하기', onClick: recordAction(info) },
     });
-  }, [pushToast]);
+  };
 
   const timer = useJaehoekTimer({
     dopingIntervalMin: settings.doping_alert_interval_min,
@@ -50,17 +64,14 @@ export default function TimerPanel() {
     onComplete,
   });
 
+  resetCompletedRef.current = timer.resetCompleted;
   const openRecord = () => {
-    openLogForm({
-      prefill: {
-        duration_minutes: timer.durationMinutes,
-        hunted_at: new Date(timer.sessionStartedAt ?? Date.now()).toISOString(),
-        character_id: selectedCharacterId,
-      },
-      onSaved: () => timer.reset(),
-    });
+    if (timer.sessionId) recordAction({
+      sessionId: timer.sessionId,
+      elapsedMs: timer.elapsedMs,
+      sessionStartedAt: timer.sessionStartedAt,
+    })();
   };
-  openRecordRef.current = openRecord;
 
   /* 커스텀 프리셋 */
   const targetMinutes = Math.round(timer.targetMs / 60_000);
@@ -211,6 +222,7 @@ export default function TimerPanel() {
         </span>
         <button
           type="button"
+          disabled={!ready || Boolean(loadError)}
           onClick={() => setSettingsOpen(true)}
           className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-slate-400 hover:bg-slate-700/60 hover:text-slate-200"
           title="알림 설정"

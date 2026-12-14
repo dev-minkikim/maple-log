@@ -93,6 +93,34 @@ export function formatIntegerInput(raw: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+const KOREAN_UNIT: Record<string, number> = { 조: 1_000_000_000_000, 억: EOK, 만: MAN };
+
+/**
+ * 한글 단위가 섞인 메소 문자열 → 정수. 숫자를 찾지 못하면 null
+ *   "1억 2,345만"        → 123450000
+ *   "1억 2,345만 6,789"  → 123456789
+ *   "1.5억" → 150000000, "123,456,789" → 123456789, "2,345만" → 23450000
+ */
+export function parseKoreanMeso(raw: string): number | null {
+  const text = raw.replace(/\s+/g, '');
+  const re = /(\d[\d,]*(?:\.\d+)?)(조|억|만)?/g;
+  let total = 0;
+  let found = false;
+  let lastUnit = Infinity;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const n = Number(m[1].replace(/,/g, ''));
+    if (!Number.isFinite(n)) continue;
+    const unit = m[2] ? KOREAN_UNIT[m[2]] : 1;
+    // 큰 단위 → 작은 단위 순서만 하나의 금액으로 인정 ("3만 1억" 같은 역순은 거기서 끊음)
+    if (found && unit >= lastUnit) break;
+    total += n * unit;
+    lastUnit = unit;
+    found = true;
+    if (unit === 1) break;
+  }
+  return found ? Math.round(total) : null;
+}
+
 /* ------------------------------------------------------------------ */
 /* 날짜                                                                  */
 /* ------------------------------------------------------------------ */

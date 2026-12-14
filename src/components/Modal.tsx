@@ -6,6 +6,7 @@ interface ModalProps {
   open: boolean;
   title: string;
   icon?: ReactNode;
+  locked?: boolean;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -13,11 +14,11 @@ interface ModalProps {
 }
 
 /** 공용 모달 셸: 모바일에선 하단 시트, 데스크톱에선 중앙 다이얼로그 */
-export default function Modal({ open, title, icon, onClose, children, footer, maxWidth = 'sm:max-w-lg' }: ModalProps) {
+export default function Modal({ open, title, icon, onClose, locked = false, children, footer, maxWidth = 'sm:max-w-lg' }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  onCloseRef.current = locked ? () => undefined : onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -41,7 +42,7 @@ export default function Modal({ open, title, icon, onClose, children, footer, ma
   // body 로 포털: 조상에 backdrop-filter/transform 이 있으면 fixed 가 그 조상 기준으로 잘리기 때문
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={locked ? undefined : onClose} aria-hidden />
       <div
         ref={panelRef}
         role="dialog"
@@ -57,6 +58,7 @@ export default function Modal({ open, title, icon, onClose, children, footer, ma
           </h2>
           <button
             type="button"
+            disabled={locked}
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-700/60 hover:text-slate-100"
             aria-label="닫기"

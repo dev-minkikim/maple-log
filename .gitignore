@@ -4,3 +4,10 @@ dist
 .env*
 !.env.example
 *.log
+
+# 로컬 테스트용 게임 스크린샷·정답 파일(닉네임·채팅 포함 가능)
+tests/fixtures/hunt-screens/*.jpg
+tests/fixtures/hunt-screens/*.jpeg
+tests/fixtures/hunt-screens/*.png
+tests/fixtures/hunt-screens/*.webp
+tests/fixtures/hunt-screens/*.expected.json

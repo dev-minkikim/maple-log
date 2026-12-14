@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PersistedTimerState, TimerStatus } from '../types/maple';
-import { localPrefs } from '../services/storage';
+import { generateId, localPrefs } from '../services/storage';
 import { initAudio, playCompleteAlert, playDopingAlert, unlockAudioOnNextGesture } from '../utils/sound';
 
 const MINUTE = 60_000;
@@ -14,6 +14,7 @@ export const TIMER_PRESETS = [
 
 function makeIdle(targetMs = 120 * MINUTE): PersistedTimerState {
   return {
+    sessionId: null,
     status: 'idle',
     targetMs,
     accumulatedMs: 0,
@@ -37,6 +38,8 @@ function loadPersisted(): PersistedTimerState {
   ) {
     return makeIdle();
   }
+  // 세션 ID 도입 전 저장된 타이머도 복원한다.
+  raw.sessionId = raw.status === 'idle' ? null : raw.sessionId || generateId();
   if (raw.status === 'running' && typeof raw.startedAt !== 'number') {
     // 손상된 상태 → 일시정지로 보정
     return { ...raw, status: 'paused', startedAt: null };
@@ -53,6 +56,7 @@ function computeElapsed(s: PersistedTimerState, now: number): number {
 }
 
 export interface TimerCompleteInfo {
+  sessionId: string;
   elapsedMs: number;
   sessionStartedAt: number | null;
 }
@@ -109,7 +113,7 @@ export function useJaehoekTimer({ dopingIntervalMin, soundEnabled, onDopingAlert
         endedManually: false,
       });
       if (sound) playCompleteAlert();
-      onDone?.({ elapsedMs: s.targetMs, sessionStartedAt: s.sessionStartedAt });
+      onDone?.({ sessionId: s.sessionId!, elapsedMs: s.targetMs, sessionStartedAt: s.sessionStartedAt });
       return;
     }
 
@@ -177,6 +181,7 @@ export function useJaehoekTimer({ dopingIntervalMin, soundEnabled, onDopingAlert
       const t = Date.now();
       setNow(t);
       commit({
+        sessionId: generateId(),
         status: 'running',
         targetMs,
         accumulatedMs: 0,
@@ -227,6 +232,11 @@ export function useJaehoekTimer({ dopingIntervalMin, soundEnabled, onDopingAlert
     commit(makeIdle(stateRef.current.targetMs));
   }, [commit]);
 
+  const resetCompleted = useCallback((sessionId: string) => {
+    const current = stateRef.current;
+    if (current.status === 'completed' && current.sessionId === sessionId) reset();
+  }, [reset]);
+
   const elapsedMs = Math.min(computeElapsed(state, now), state.targetMs);
   const remainingMs = Math.max(0, state.targetMs - elapsedMs);
   const progress = state.targetMs > 0 ? elapsedMs / state.targetMs : 0;
@@ -235,6 +245,8 @@ export function useJaehoekTimer({ dopingIntervalMin, soundEnabled, onDopingAlert
     (state.status === 'running' || state.status === 'paused') && msToNextAlert < remainingMs ? msToNextAlert : null;
 
   return {
+    sessionId: state.sessionId,
+    resetCompleted,
     status: state.status,
     targetMs: state.targetMs,
     elapsedMs,

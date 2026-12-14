@@ -50,18 +50,35 @@ export function createMockCharacter(name: string): NexonCharacterResponse {
 function isCharacterResponse(value: unknown): value is NexonCharacterResponse {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
-  return typeof v.ocid === 'string' && typeof v.nickname === 'string' && typeof v.level === 'number';
+  return typeof v.ocid === 'string' && !!v.ocid && typeof v.nickname === 'string' && !!v.nickname &&
+    typeof v.worldName === 'string' && !!v.worldName && typeof v.jobClass === 'string' && !!v.jobClass &&
+    Number.isInteger(v.level) && typeof v.isMock === 'boolean' && Number.isFinite(v.combatPower) &&
+    (v.avatarUrl === null || typeof v.avatarUrl === 'string');
 }
 
 /**
  * 캐릭터 조회.
  * - 프록시 정상 응답 → 그대로 반환 (키 미설정 시 프록시가 isMock: true 반환)
  * - 400 / 429 / 502 → NexonApiError (사용자에게 노출할 오류)
- * - 404 / 네트워크 오류 / JSON 아닌 응답(로컬 vite dev 의 SPA 폴백 등) → 로컬 Mock 폴백
+ * - 404 / 네트워크 오류 / JSON 아닌 응답(로컬 vite dev 의 SPA 폴백 등) → 최초 검색 또는 동일 Mock 갱신만 폴백
  */
-export async function fetchCharacter(name: string, signal?: AbortSignal): Promise<NexonCharacterResponse> {
+export async function fetchCharacter(name: string, signal?: AbortSignal, expectedOcid?: string): Promise<NexonCharacterResponse> {
   const trimmed = name.trim();
   if (!trimmed) throw new NexonApiError(400, '닉네임을 입력해주세요.');
+
+  const checkIdentity = (result: NexonCharacterResponse) => {
+    if (expectedOcid !== undefined &&
+        (result.ocid !== expectedOcid || result.isMock !== expectedOcid.startsWith(MOCK_OCID_PREFIX))) {
+      throw new NexonApiError(400, '등록된 캐릭터와 조회 결과가 달라 갱신하지 않았어요.');
+    }
+    return result;
+  };
+  const fallback = () => {
+    if (expectedOcid !== undefined && !expectedOcid.startsWith(MOCK_OCID_PREFIX)) {
+      throw new NexonApiError(502, '실제 캐릭터 정보를 확인할 수 없어 갱신을 중단했어요.');
+    }
+    return checkIdentity(createMockCharacter(trimmed));
+  };
 
   let res: Response;
   try {
@@ -71,23 +88,23 @@ export async function fetchCharacter(name: string, signal?: AbortSignal): Promis
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
-    return createMockCharacter(trimmed);
+    return fallback();
   }
 
   const isJson = (res.headers.get('content-type') ?? '').includes('application/json');
 
   if (res.status === 404 || !isJson) {
-    return createMockCharacter(trimmed);
+    return fallback();
   }
 
   let body: unknown;
   try {
     body = await res.json();
   } catch {
-    return createMockCharacter(trimmed);
+    return fallback();
   }
 
-  if (res.ok && isCharacterResponse(body)) return body;
+  if (res.ok && isCharacterResponse(body)) return checkIdentity(body);
 
   const message =
     (body as Partial<NexonErrorResponse> | null)?.message ??

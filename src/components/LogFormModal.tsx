@@ -1,7 +1,8 @@
 import { Coins, Gem, NotebookPen, Sparkles } from 'lucide-react';
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMapleLog } from '../context/MapleLogContext';
-import type { HuntingLogInsert, LogFormRequest } from '../types/maple';
+import type { HuntDiff } from '../utils/huntScreenOcr';
+import type { HuntingLogInsert, LogFormState } from '../types/maple';
 import {
   calcHourlyProfit,
   calcTotalProfit,
@@ -13,6 +14,7 @@ import {
   toDateTimeLocalValue,
   type FragmentPriceSource,
 } from '../utils/format';
+import HuntScreenshotPanel from './HuntScreenshotPanel';
 import Modal from './Modal';
 
 interface FormState {
@@ -31,8 +33,12 @@ interface FormState {
 
 type Errors = Partial<Record<keyof FormState, string>>;
 
-const intToInput = (n: number | null | undefined) => (n == null || n === 0 ? '' : formatIntegerInput(String(Math.round(n))));
-const numToInput = (n: number | null | undefined) => (n == null || n === 0 ? '' : String(n));
+/** OCR 로 자동 입력될 수 있는 필드 */
+type AutoField = 'hunted_at' | 'duration_minutes' | 'pure_meso' | 'sol_erda_fragments' | 'exp_gained_percent';
+const AUTO_INPUT_CLASS = 'border-maple-orange! ring-1 ring-maple-orange/30';
+
+const intToInput = (n: number | null | undefined) => (n == null ? '' : formatIntegerInput(String(Math.round(n))));
+const numToInput = (n: number | null | undefined) => (n == null ? '' : String(n));
 
 function Field({
   label,
@@ -41,6 +47,7 @@ function Field({
   hint,
   children,
   className = '',
+  autoFilled = false,
 }: {
   label: string;
   htmlFor: string;
@@ -48,6 +55,7 @@ function Field({
   hint?: ReactNode;
   children: ReactNode;
   className?: string;
+  autoFilled?: boolean;
 }) {
   return (
     <div className={className}>
@@ -55,6 +63,12 @@ function Field({
         {label}
       </label>
       {children}
+      {/* 좁은 칸에서도 라벨이 꺾이지 않도록 배지는 입력칸 아래 */}
+      {autoFilled && !error && (
+        <span className="mt-1 inline-block rounded-full bg-maple-orange/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-200">
+          자동 입력됨 — 숫자 확인
+        </span>
+      )}
       {error ? (
         <p className="mt-1 text-xs text-rose-400">{error}</p>
       ) : hint ? (
@@ -64,7 +78,7 @@ function Field({
   );
 }
 
-export default function LogFormModal({ request }: { request: LogFormRequest }) {
+export default function LogFormModal({ request }: { request: LogFormState }) {
   const { characters, settings, selectedCharacterId, createLog, updateLog, closeLogForm, pushToast } = useMapleLog();
   const editing = request.editing;
 
@@ -82,7 +96,7 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
     return resolveFragmentPrice(settings, worldOf(initialCharacterId)).source;
   });
 
-  const [form, setForm] = useState<FormState>(() => {
+  const [baseForm, setForm] = useState<FormState>(() => {
     if (editing) {
       return {
         character_id: editing.character_id ?? '',
@@ -116,11 +130,48 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
   });
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  // 직접 쓴 값과 타이머 초기값은 원본에 유지한다. OCR은 화면에 덧씌우는 임시 값이다.
+  const manual = useRef(new Set<keyof FormState>());
+  const [ocrValues, setOcrValues] = useState<Partial<Pick<FormState, AutoField>>>({});
+  const [analyzing, setAnalyzing] = useState(false);
+  const form = { ...baseForm, ...ocrValues };
+  const autoFilled = new Set(Object.keys(ocrValues));
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    manual.current.add(key);
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
+    if (autoFilled.has(key)) {
+      setOcrValues(prev => {
+        const next = { ...prev };
+        delete next[key as AutoField];
+        return next;
+      });
+    }
   };
+
+  const onOcrExtracted = (r: HuntDiff | null) => {
+    if (!r) {
+      setOcrValues(prev => Object.keys(prev).length ? {} : prev);
+      return;
+    }
+    const patch: Partial<Pick<FormState, AutoField>> = {};
+    if (r.startedAt !== undefined) patch.hunted_at = toDateTimeLocalValue(r.startedAt);
+    if (r.durationMinutes !== undefined) patch.duration_minutes = String(r.durationMinutes);
+    if (r.pureMeso !== undefined) patch.pure_meso = formatIntegerInput(String(r.pureMeso));
+    if (r.solErdaFragments !== undefined) patch.sol_erda_fragments = String(r.solErdaFragments);
+    if (r.expGainedPercent !== undefined) patch.exp_gained_percent = String(r.expGainedPercent);
+    for (const key of Object.keys(patch) as AutoField[]) {
+      if (manual.current.has(key)) delete patch[key];
+    }
+    setOcrValues(patch);
+    setErrors((e) => {
+      const next = { ...e };
+      for (const key of Object.keys(patch) as AutoField[]) delete next[key];
+      return next;
+    });
+  };
+  const autoCls = (k: AutoField) => (autoFilled.has(k) ? ` ${AUTO_INPUT_CLASS}` : '');
 
   /** 캐릭터 선택 → 해당 월드 단가 → 기본 단가 순으로 자동 채움 */
   const onCharacterChange = (characterId: string) => {
@@ -147,7 +198,8 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
     const f = parseNumberInput(form.sol_erda_fragments);
     if (f !== null && (!Number.isInteger(f) || f < 0)) e.sol_erda_fragments = '0 이상의 정수로 입력해주세요.';
     const exp = parseNumberInput(form.exp_gained_percent);
-    if (exp !== null && (exp < 0 || exp >= 10000)) e.exp_gained_percent = '0 ~ 9999.99 사이로 입력해주세요.';
+    if (exp !== null && (exp < 0 || exp > 9999.999 || Math.round(exp * 1000) / 1000 !== exp))
+      e.exp_gained_percent = '0 ~ 9999.999 사이 소수점 세 자리까지 입력해주세요.';
     for (const k of ['meso_rate', 'drop_rate'] as const) {
       const v = parseNumberInput(form[k]);
       if (v !== null && (!Number.isInteger(v) || v < 0 || v > 1000)) e[k] = '0 ~ 1000 정수';
@@ -158,6 +210,7 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
 
   const onSubmit = async (ev: FormEvent) => {
     ev.preventDefault();
+    if (saving || analyzing) return;
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length > 0) return;
@@ -171,7 +224,7 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
       sol_erda_fragments: Math.round(parsed.frags),
       // 저장 시점 단가 스냅샷
       fragment_unit_price: Math.round(parsed.unit),
-      exp_gained_percent: exp === null ? null : Math.round(exp * 100) / 100,
+      exp_gained_percent: exp === null ? null : Math.round(exp * 1000) / 1000,
       meso_rate: parseNumberInput(form.meso_rate),
       drop_rate: parseNumberInput(form.drop_rate),
       memo: form.memo.trim() || null,
@@ -187,7 +240,7 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
         message: `${saved.hunting_ground} · 실질 수익 ${formatMeso(calcTotalProfit(saved))} 메소`,
       });
       request.onSaved?.(saved);
-      closeLogForm();
+      closeLogForm(request.key);
     } catch (err) {
       pushToast({ kind: 'error', title: '저장 실패', message: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -206,22 +259,25 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
   return (
     <Modal
       open
-      onClose={closeLogForm}
+      locked={saving}
+      onClose={() => closeLogForm(request.key)}
       title={editing ? '재획 기록 수정' : '재획 기록 추가'}
       icon={<NotebookPen className="size-5 text-maple-orange" aria-hidden />}
       maxWidth="sm:max-w-2xl"
       footer={
         <>
-          <button type="button" className="btn-ghost" onClick={closeLogForm}>
+          <button type="button" className="btn-ghost" disabled={saving} onClick={() => closeLogForm(request.key)}>
             취소
           </button>
-          <button type="submit" form="log-form" className="btn-primary min-w-24" disabled={saving}>
-            {editing ? '수정 저장' : '기록 저장'}
+          <button type="submit" form="log-form" className="btn-primary min-w-24" disabled={saving || analyzing}>
+            {analyzing ? '분석 중' : editing ? '수정 저장' : '기록 저장'}
           </button>
         </>
       }
     >
       <form id="log-form" onSubmit={onSubmit} noValidate className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-6">
+        {!editing && <HuntScreenshotPanel onExtracted={onOcrExtracted} onRunningChange={setAnalyzing} />}
+
         <Field label="캐릭터" htmlFor="lf-character" className="col-span-2 sm:col-span-3">
           <select
             id="lf-character"
@@ -238,11 +294,17 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
           </select>
         </Field>
 
-        <Field label="사냥 일시" htmlFor="lf-date" error={errors.hunted_at} className="col-span-2 sm:col-span-3">
+        <Field
+          label="사냥 일시"
+          htmlFor="lf-date"
+          error={errors.hunted_at}
+          className="col-span-2 sm:col-span-3"
+          autoFilled={autoFilled.has('hunted_at')}
+        >
           <input
             id="lf-date"
             type="datetime-local"
-            className="input"
+            className={`input${autoCls('hunted_at')}`}
             value={form.hunted_at}
             onChange={(e) => set('hunted_at', e.target.value)}
           />
@@ -281,13 +343,19 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
           )}
         </Field>
 
-        <Field label="소요 시간 (분) *" htmlFor="lf-duration" error={errors.duration_minutes} className="col-span-1 sm:col-span-2">
+        <Field
+          label="소요 시간 (분) *"
+          htmlFor="lf-duration"
+          error={errors.duration_minutes}
+          className="col-span-1 sm:col-span-2"
+          autoFilled={autoFilled.has('duration_minutes')}
+        >
           <input
             id="lf-duration"
             type="number"
             inputMode="numeric"
             min={1}
-            className="input text-right"
+            className={`input text-right${autoCls('duration_minutes')}`}
             value={form.duration_minutes}
             onChange={(e) => set('duration_minutes', e.target.value)}
           />
@@ -297,25 +365,32 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
           label="순메소"
           htmlFor="lf-meso"
           className="col-span-1 sm:col-span-4"
+          autoFilled={autoFilled.has('pure_meso')}
           hint={parsed.meso > 0 ? `${formatMeso(parsed.meso)} 메소` : '재획 종료 시점 메소 - 시작 메소'}
         >
           <input
             id="lf-meso"
             inputMode="numeric"
-            className="input text-right"
+            className={`input text-right${autoCls('pure_meso')}`}
             placeholder="0"
             value={form.pure_meso}
             onChange={(e) => set('pure_meso', formatIntegerInput(e.target.value))}
           />
         </Field>
 
-        <Field label="솔 에르다 조각 (개)" htmlFor="lf-frag" error={errors.sol_erda_fragments} className="col-span-1 sm:col-span-2">
+        <Field
+          label="솔 에르다 조각 (개)"
+          htmlFor="lf-frag"
+          error={errors.sol_erda_fragments}
+          className="col-span-1 sm:col-span-2"
+          autoFilled={autoFilled.has('sol_erda_fragments')}
+        >
           <input
             id="lf-frag"
             type="number"
             inputMode="numeric"
             min={0}
-            className="input text-right"
+            className={`input text-right${autoCls('sol_erda_fragments')}`}
             placeholder="0"
             value={form.sol_erda_fragments}
             onChange={(e) => set('sol_erda_fragments', e.target.value)}
@@ -335,14 +410,20 @@ export default function LogFormModal({ request }: { request: LogFormRequest }) {
           />
         </Field>
 
-        <Field label="경험치 증가 (%)" htmlFor="lf-exp" error={errors.exp_gained_percent} className="col-span-2 sm:col-span-2">
+        <Field
+          label="경험치 증가 (%)"
+          htmlFor="lf-exp"
+          error={errors.exp_gained_percent}
+          className="col-span-2 sm:col-span-2"
+          autoFilled={autoFilled.has('exp_gained_percent')}
+        >
           <input
             id="lf-exp"
             type="number"
             inputMode="decimal"
-            step="0.01"
+            step="0.001"
             min={0}
-            className="input text-right"
+            className={`input text-right${autoCls('exp_gained_percent')}`}
             placeholder="선택"
             value={form.exp_gained_percent}
             onChange={(e) => set('exp_gained_percent', e.target.value)}

@@ -9,9 +9,10 @@ npm install
 npm run dev        # http://localhost:5173 (LAN 모바일 접속 가능: server.host = true)
 npm run typecheck  # tsc --noEmit (src + api + vite.config)
 npm run build      # 타입 검사 + 프로덕션 빌드
+npm test           # Vitest (저장소·이전·프록시·타이머·OCR·React 회귀 테스트)
 ```
 
-- `vite dev`에는 서버리스 함수가 없으므로 캐릭터 검색은 자동으로 **Mock 캐릭터**로 폴백되고 UI에 `Mock` 배지가 표시됩니다.
+- `vite dev`에는 서버리스 함수가 없으므로 캐릭터 검색은 자동으로 **Mock 캐릭터**로 폴백되고 UI에 `Mock` 배지가 표시됩니다. 정보 갱신에서는 같은 OCID의 Mock만 로컬 폴백을 허용합니다. 실제 캐릭터 갱신에 실패하면 기존 정보를 유지합니다.
 - 실제 프록시까지 로컬에서 돌리려면 `vercel dev`를 사용하세요 (`NEXON_OPEN_API_KEY` 미설정 시 프록시도 Mock 반환).
 
 ## Phase 2: Supabase 연동 (로그인 · 클라우드 동기화)
@@ -19,8 +20,10 @@ npm run build      # 타입 검사 + 프로덕션 빌드
 `.env.local`에 Supabase 값이 없으면 지금처럼 **게스트 모드(localStorage)** 로만 동작합니다. 값을 넣으면 헤더에 로그인 버튼이 생기고, 로그인 시 데이터가 Supabase에 저장됩니다.
 
 1. [supabase.com](https://supabase.com)에서 프로젝트 생성
-2. **SQL Editor**에 `supabase/migrations/20261207000000_init.sql` 전체를 붙여넣고 Run
-   (테이블 3개 + RLS 정책. 여러 번 실행해도 안전)
+2. **SQL Editor**에서 `supabase/migrations/`의 SQL 파일을 날짜 순서대로 실행하세요.
+   - 신규 DB는 `20261207000000_init.sql` 다음에 `20261214000000_stabilize_logs.sql`을 실행합니다.
+   - 초기 스키마가 설치된 DB는 **앱 배포 전** 두 번째 파일만 실행합니다. 기존 행이 제약에 맞지 않으면 변경이 롤백됩니다. 해당 행을 확인하고 정정한 후 재시도하세요.
+   - 새 이전 작업은 원본 ID를 보존해 재시도 시 중복을 건너뜁니다. 기존 버전으로 이전된 행의 원본 ID는 복원되지 않습니다.
 3. **Project Settings → API**의 Project URL과 Publishable(anon) key를 `.env.local`에 입력
    ```bash
    cp .env.example .env.local
@@ -42,7 +45,38 @@ npm run build      # 타입 검사 + 프로덕션 빌드
 - 로그인 시 `SupabaseRepository`, 비로그인 시 `LocalStorageRepository` (`src/main.tsx`의 `DataProvider`)
 - 로그인 후 이 기기에 게스트 기록이 있으면 "계정으로 가져오기" 배너 표시 → 캐릭터 id를 새 id로 매핑해 이전하고, 성공하면 게스트 데이터 삭제
 - 1,000건이 넘는 기록도 페이지 단위로 모두 불러옴 (PostgREST max-rows 대응)
-- 타이머 상태는 기기별로 유지 (클라우드 동기화 대상 아님)
+- 게스트 이전 결과에는 새로 저장한 기록 수와 중복으로 건너뛴 수가 표시됩니다.
+- 타이머 상태는 기기별로 유지합니다. 완료 알림으로 기록을 열면 완료 당시의 시간과 버튼을 누를 때 선택된 캐릭터를 사용합니다. 현재 목록에 없으면 미지정으로 열립니다. 이미 작성 중인 창이 있으면 기존 입력을 유지하고 알림을 표시합니다.
+
+### 게스트 데이터 백업과 복구
+
+기기 데이터 오류가 있으면 계정으로 가져오기가 중단됩니다. 로그인한 상태에서는 오류 카드를 닫고 클라우드를 계속 사용할 수 있습니다.
+
+1. 브라우저 저장 권한을 확인하고 **다시 확인**을 누릅니다.
+2. **원본 JSON 백업**으로 기기의 기록·캐릭터·설정 원문을 내려받습니다. 손상된 JSON도 원문 문자열로 보존합니다. 메모가 포함될 수 있으니 안전하게 보관하세요.
+3. 파일 저장 여부와 화면의 변경 내역을 확인하고 **백업 확인 후 복구**를 누릅니다. 정상 행은 유지하고 오류 행과 ID 중복 행은 제외합니다. 목록 전체를 읽을 수 없거나 설정이 잘못된 경우 해당 항목 전체가 초기화됩니다. 취소하면 원본은 유지됩니다.
+4. 백업 후 원본이 바뀌면 새로 백업해야 합니다. 백업 파일 자동 가져오기는 지원하지 않습니다.
+
+## 시작·끝 스샷 자동 입력 (OCR)
+
+재획 시작과 끝에 **인벤토리 창을 연 상태로** 게임 스샷(PrtSc)을 찍고, 기록 추가 창 맨 위 두 칸에 올리면 순메소·솔 에르다 조각·경험치(%)·소요 시간·사냥 일시가 채워집니다. (끝 − 시작)
+
+- **로컬 무료** (기본)
+  - 메소: 인벤 금화 옆 칸을 찾아 `tesseract.js`로 인식 (첫 사용 때 한국어 언어 데이터 수 MB를 CDN에서 받아 캐시)
+  - 경험치·조각: 게임 고정 픽셀 폰트 견본 비교 (`src/utils/mapleHudFont.ts`) — 일반 OCR보다 정확
+  - 소요 시간: 게임 스샷 파일명(`Maple_YYMMDD_HHMMSS`)의 시각 차이
+  - **못 읽은 값은 비워 두고 직접 입력**하도록 안내 (틀린 값을 넣지 않음)
+  - 견본은 1366×768 기준. 다른 해상도는 그 해상도 스샷으로 견본을 추가해야 합니다. 조각 창 숫자 6·8은 아직 견본이 없습니다
+- 자동 입력은 수동 편집한 값을 유지하며, 사진을 지우면 타이머에서 받은 값으로 돌아갑니다. 경험치 차이는 소수점 셋째 자리까지 저장합니다. 레벨을 확인하지 못하면 경험치 바가 감소하지 않은 경우에만 차이를 입력하고 경고합니다. 레벨업했다면 한 번당 100%를 더해 직접 수정하세요.
+- **AI 정밀** (로그인 필요): `/api/ocr/snapshot` → Google Gemini. 스크린샷이 Google로 전송됩니다.
+  - Vercel 환경변수 `GEMINI_API_KEY` (선택 `GEMINI_MODEL`, 기본 `gemini-2.5-flash`)
+  - 각 기록 창에서 첫 전송 전에 동의를 묻습니다. 저장된 AI 모드나 사진을 올리기 전 선택한 AI 모드에도 적용됩니다. 취소하면 로컬로 처리합니다. 동의 후 같은 창에서 추가한 사진과 재분석도 전송됩니다. 로컬로 전환하거나 창을 닫으면 동의가 만료됩니다.
+  - 인스턴스별로 사용자당 1분에 12장까지 분석합니다. 인스턴스 재시작 시 초기화되며 전체 서비스의 합산 제한은 아닙니다. 인증 요청은 5초, Gemini 요청은 20초 후 중단합니다.
+  - 프록시가 Supabase로 로그인 토큰을 검증하므로 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`(또는 `SUPABASE_URL` / `SUPABASE_ANON_KEY`)도 서버 환경변수로 필요
+  - Gemini 무료 등급은 입력 데이터가 Google 서비스 개선에 쓰일 수 있습니다
+  - 키가 없거나 `vite dev`(서버리스 함수 없음)에서는 안내와 함께 로컬 인식으로 자동 폴백
+- 인식 기준 스샷: `tests/fixtures/hunt-screens/` (`Maple_*.jpg` + 정답 `*.expected.json`)
+- `api/` 안의 모든 `.ts`는 Vercel 함수로 배포되므로 테스트 파일은 `tests/api/`에 둡니다.
 
 ## 배포 (Vercel)
 
@@ -62,6 +96,10 @@ npm run build      # 타입 검사 + 프로덕션 빌드
 | `src/context/MapleLogContext.tsx` | 전역 상태 (Context + `useMapleLog` / `useFilteredLogs` 훅) |
 | `src/hooks/useJaehoekTimer.ts` | `Date.now()` 기반 상태 머신 타이머, localStorage 영속화, 도핑 회차(`lastAlertStep`) 관리 |
 | `api/nexon/character.ts` | 넥슨 Open API 프록시 (400 / 429 / 502 규격) |
+| `api/ocr/snapshot.ts` | 게임 스샷 Gemini 프록시 (400 / 401 / 429 / 502 / 503 규격) |
+| `src/utils/huntScreenOcr.ts` | 스샷 한 장 → 메소·조각·경험치·레벨·시각, 시작·끝 차이 계산, AI 호출/폴백 |
+| `src/utils/mapleHudFont.ts` | 경험치 바·조각 창 고정 픽셀 폰트 견본 비교 |
+| `src/components/HuntScreenshotPanel.tsx` | 시작·끝 두 칸 업로드, 모드 토글, 진행률, 원본 텍스트 |
 
 - Mock 여부는 DB 컬럼을 늘리지 않도록 `ocid`의 `mock-` 접두사로 판별합니다.
 - 타이머·선택 캐릭터는 기기 로컬 상태라 저장소 인터페이스 밖(`localPrefs`)에서 관리합니다.

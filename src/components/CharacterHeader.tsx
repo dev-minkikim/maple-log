@@ -55,11 +55,11 @@ export default function CharacterHeader() {
     return () => clearTimeout(t);
   }, [confirmDelete]);
 
-  const lookup = async (name: string) => {
+  const lookup = async (name: string, expectedOcid?: string) => {
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
-    const res = await fetchCharacter(name, ac.signal);
+    const res = await fetchCharacter(name, ac.signal, expectedOcid);
     const saved = await saveCharacter(characterInsertFromApi(res));
     return { saved, isMock: res.isMock };
   };
@@ -97,7 +97,7 @@ export default function CharacterHeader() {
     if (!selectedCharacter || busy) return;
     setRefreshing(true);
     try {
-      await lookup(selectedCharacter.nickname);
+      await lookup(selectedCharacter.nickname, selectedCharacter.ocid);
       pushToast({ kind: 'success', title: '캐릭터 정보를 갱신했어요' });
     } catch (err) {
       handleError(err);
@@ -113,8 +113,13 @@ export default function CharacterHeader() {
       return;
     }
     const name = selectedCharacter.nickname;
-    await removeCharacter(selectedCharacter.id);
-    pushToast({ kind: 'info', title: `${name} 캐릭터를 삭제했어요`, message: '기존 기록은 "캐릭터 미지정"으로 유지됩니다.' });
+    setConfirmDelete(false);
+    try {
+      await removeCharacter(selectedCharacter.id);
+      pushToast({ kind: 'info', title: `${name} 캐릭터를 삭제했어요`, message: '기존 기록은 "캐릭터 미지정"으로 유지됩니다.' });
+    } catch (err) {
+      pushToast({ kind: 'error', title: '캐릭터 삭제 실패', message: err instanceof Error ? err.message : String(err) });
+    }
   };
 
   const c = selectedCharacter;

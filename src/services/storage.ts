@@ -20,7 +20,7 @@ import {
  *   deleteCharacter    → delete from characters (hunting_logs.character_id → NULL)
  *   getLogs            → select * from hunting_logs order by hunted_at desc
  *   createLog / updateLog / deleteLog
- *   bulkCreateLogs     → insert into hunting_logs values (...), (...)  (게스트 기록 이전용)
+ *   bulkCreateLogs     → 게스트 기록 이전 (클라우드에서는 원본 ID 중복 제외)
  *   getSettings / updateSettings → user_settings (없으면 기본값)
  *
  * 구현체
@@ -28,6 +28,8 @@ import {
  *   - SupabaseRepository (supabaseRepository.ts): 로그인 시 클라우드 동기화
  * 어떤 구현을 쓸지는 AuthContext의 세션 상태에 따라 main.tsx 의 DataProvider 가 결정한다.
  */
+export type GuestLogInsert = HuntingLogInsert & { guest_log_id: UUID };
+
 export interface MapleLogRepository {
   getCharacters(): Promise<Character[]>;
   upsertCharacter(input: CharacterInsert): Promise<Character>;
@@ -35,7 +37,7 @@ export interface MapleLogRepository {
 
   getLogs(): Promise<HuntingLog[]>;
   createLog(input: HuntingLogInsert): Promise<HuntingLog>;
-  bulkCreateLogs(inputs: HuntingLogInsert[]): Promise<HuntingLog[]>;
+  bulkCreateLogs(inputs: GuestLogInsert[]): Promise<HuntingLog[]>;
   updateLog(id: UUID, patch: HuntingLogUpdate): Promise<HuntingLog>;
   deleteLog(id: UUID): Promise<void>;
 
@@ -69,13 +71,43 @@ export const STORAGE_KEYS = {
   ui: `${KEY_PREFIX}ui`,
 } as const;
 
+const GUEST_KEYS = [STORAGE_KEYS.logs, STORAGE_KEYS.characters, STORAGE_KEYS.settings] as const;
+type GuestKey = typeof GUEST_KEYS[number];
+
+function validRows(key: typeof STORAGE_KEYS.logs | typeof STORAGE_KEYS.characters, rows: unknown[]): unknown[] {
+  const ids = new Set<string>();
+  return rows.filter(row => {
+    if (!row || typeof row !== 'object' || !('id' in row) || typeof row.id !== 'string' || !row.id || ids.has(row.id)) return false;
+    if (key === STORAGE_KEYS.logs) {
+      try {
+        assertValidLog(row as HuntingLog);
+      } catch {
+        return false;
+      }
+    } else {
+      const c = row as Character;
+      if (![c.ocid, c.nickname, c.world_name, c.job_class].every(v => typeof v === 'string' && v) ||
+          !Number.isInteger(c.level)) return false;
+    }
+    ids.add(row.id);
+    return true;
+  });
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     if (raw == null) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
+    const value = JSON.parse(raw);
+    if (key === STORAGE_KEYS.logs || key === STORAGE_KEYS.characters) {
+      if (!Array.isArray(value) || validRows(key, value).length !== value.length) throw new Error('목록 형식 오류');
+    } else if (key === STORAGE_KEYS.settings) {
+      assertValidSettings(value);
+    }
+    return value as T;
+  } catch (cause) {
+    if (key === STORAGE_KEYS.timer || key === STORAGE_KEYS.ui) return fallback;
+    throw new Error(`기기 데이터를 읽을 수 없습니다 (${key}). 원본을 확인해주세요.`, { cause });
   }
 }
 
@@ -83,7 +115,14 @@ function writeJson(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (err) {
-    // 용량 초과·프라이빗 모드 등
+    throw new Error('기기에 저장하지 못했어요. 브라우저 저장 권한과 여유 공간을 확인해주세요.', { cause: err });
+  }
+}
+
+function writePreference(key: typeof STORAGE_KEYS.timer | typeof STORAGE_KEYS.ui, value: unknown): void {
+  try {
+    writeJson(key, value);
+  } catch (err) {
     console.warn('[MapleLog] localStorage 저장 실패', err);
   }
 }
@@ -104,6 +143,20 @@ export function compareLogsDesc(a: HuntingLog, b: HuntingLog): number {
 
 export function sortLogsDesc(logs: readonly HuntingLog[]): HuntingLog[] {
   return [...logs].sort(compareLogsDesc);
+}
+
+function assertValidSettings(value: Partial<UserSettings>): void {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('설정 형식 오류');
+  const prices = value.world_fragment_prices;
+  if (('default_fragment_price' in value && !integer(value.default_fragment_price, 1, Number.MAX_SAFE_INTEGER)) ||
+      ('doping_alert_interval_min' in value && !integer(value.doping_alert_interval_min, 1, 240)) ||
+      ('sound_enabled' in value && typeof value.sound_enabled !== 'boolean') ||
+      ('favorite_grounds' in value && (!Array.isArray(value.favorite_grounds) ||
+        !value.favorite_grounds.every(ground => typeof ground === 'string'))) ||
+      ('world_fragment_prices' in value && (!prices || typeof prices !== 'object' || Array.isArray(prices) ||
+        !Object.values(prices).every(price => integer(price, 1, Number.MAX_SAFE_INTEGER))))) {
+    throw new Error('단가, 알림 주기와 즐겨찾기 설정을 확인해주세요.');
+  }
 }
 
 function normalizeSettings(raw: Partial<UserSettings> | null): UserSettings {
@@ -146,17 +199,16 @@ export class LocalStorageRepository implements MapleLogRepository {
 
   async deleteCharacter(id: UUID): Promise<void> {
     const list = readJson<Character[]>(STORAGE_KEYS.characters, []);
-    writeJson(
-      STORAGE_KEYS.characters,
-      list.filter((c) => c.id !== id),
-    );
-    // ON DELETE SET NULL
     const logs = readJson<HuntingLog[]>(STORAGE_KEYS.logs, []);
-    if (logs.some((l) => l.character_id === id)) {
-      writeJson(
-        STORAGE_KEYS.logs,
-        logs.map((l) => (l.character_id === id ? { ...l, character_id: null } : l)),
-      );
+    const unlink = logs.some((l) => l.character_id === id);
+    if (unlink) {
+      writeJson(STORAGE_KEYS.logs, logs.map((l) => l.character_id === id ? { ...l, character_id: null } : l));
+    }
+    try {
+      writeJson(STORAGE_KEYS.characters, list.filter((c) => c.id !== id));
+    } catch (err) {
+      if (unlink) writeJson(STORAGE_KEYS.logs, logs);
+      throw err;
     }
   }
 
@@ -213,45 +265,120 @@ export class LocalStorageRepository implements MapleLogRepository {
   async updateSettings(patch: UserSettingsUpdate): Promise<UserSettings> {
     const current = await this.getSettings();
     const next = normalizeSettings({ ...current, ...patch, user_id: this.userId });
+    assertValidSettings(next);
     writeJson(STORAGE_KEYS.settings, next);
     return next;
   }
 }
 
-/** DB CHECK 제약과 동일한 검증 */
-export function assertValidLog(log: HuntingLogInsert): void {
-  if (!log.hunting_ground.trim()) throw new Error('사냥터를 입력해주세요.');
-  if (!Number.isInteger(log.duration_minutes) || log.duration_minutes <= 0) {
-    throw new Error('소요 시간은 1분 이상의 정수여야 합니다.');
+function integer(value: unknown, min: number, max: number): boolean {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+/** 부분 수정에서도 전달된 필드를 DB 요청 전에 검증한다. */
+export function assertValidLogPatch(log: HuntingLogUpdate): void {
+  if ('hunting_ground' in log && (typeof log.hunting_ground !== 'string' || !log.hunting_ground.trim()))
+    throw new Error('사냥터를 입력해주세요.');
+  if ('duration_minutes' in log && !integer(log.duration_minutes, 1, 1440))
+    throw new Error('소요 시간은 1~1,440분 사이 정수여야 합니다.');
+  if ('pure_meso' in log && !integer(log.pure_meso, 0, Number.MAX_SAFE_INTEGER))
+    throw new Error('순메소는 0 이상의 안전한 정수여야 합니다.');
+  if ('sol_erda_fragments' in log && !integer(log.sol_erda_fragments, 0, 2147483647))
+    throw new Error('조각 수를 확인해주세요.');
+  if ('fragment_unit_price' in log && !integer(log.fragment_unit_price, 0, Number.MAX_SAFE_INTEGER))
+    throw new Error('조각 단가를 확인해주세요.');
+  const exp = log.exp_gained_percent;
+  if ('exp_gained_percent' in log && exp !== null &&
+      (typeof exp !== 'number' || !Number.isFinite(exp) || exp < 0 || exp > 9999.999 || Math.round(exp * 1000) / 1000 !== exp))
+    throw new Error('경험치는 0~9999.999 사이 소수점 세 자리까지 입력해주세요.');
+  for (const key of ['meso_rate', 'drop_rate'] as const) {
+    if (key in log && log[key] !== null && !integer(log[key], 0, 1000))
+      throw new Error('메획과 아획은 0~1000 사이 정수여야 합니다.');
   }
+  if ('hunted_at' in log && (typeof log.hunted_at !== 'string' || !Number.isFinite(Date.parse(log.hunted_at))))
+    throw new Error('사냥 일시를 확인해주세요.');
+}
+
+export function assertValidLog(log: HuntingLogInsert): void {
+  for (const key of ['hunting_ground', 'duration_minutes', 'pure_meso', 'sol_erda_fragments', 'fragment_unit_price', 'hunted_at'] as const) {
+    if (!(key in log)) throw new Error('필수 기록 항목이 누락되었습니다.');
+  }
+  assertValidLogPatch(log);
 }
 
 /** 게스트 모드 저장소 (로그인 전 / Supabase 미설정 시) */
-export const localRepository: MapleLogRepository = new LocalStorageRepository();
+export const localRepository = new LocalStorageRepository();
 
 /** 이 기기에 남아 있는 게스트 데이터 (로그인 후 계정으로 가져오기 대상) */
 export const guestData = {
-  count(): { characters: number; logs: number; hasSettings: boolean } {
-    return {
-      characters: readJson<Character[]>(STORAGE_KEYS.characters, []).length,
-      logs: readJson<HuntingLog[]>(STORAGE_KEYS.logs, []).length,
-      hasSettings: localStorage.getItem(STORAGE_KEYS.settings) !== null,
-    };
+  snapshot(): (string | null)[] {
+    return GUEST_KEYS.map(key => localStorage.getItem(key));
   },
-  isEmpty(): boolean {
-    const c = guestData.count();
-    return c.characters === 0 && c.logs === 0;
+  count() {
+    try {
+      return {
+        characters: readJson<Character[]>(STORAGE_KEYS.characters, []).length,
+        logs: readJson<HuntingLog[]>(STORAGE_KEYS.logs, []).length,
+        hasSettings: readJson<UserSettings | null>(STORAGE_KEYS.settings, null) !== null,
+        unavailable: false,
+      };
+    } catch {
+      return { characters: 0, logs: 0, hasSettings: false, unavailable: true };
+    }
   },
-  clear(): void {
-    for (const key of [STORAGE_KEYS.characters, STORAGE_KEYS.logs, STORAGE_KEYS.settings]) {
-      try {
-        localStorage.removeItem(key);
-      } catch {
-        /* noop */
-      }
+  clear(snapshot: (string | null)[]): void {
+    if (guestData.snapshot().some((raw, i) => raw !== snapshot[i])) {
+      throw new Error('이전 중 기기 데이터가 변경되었어요. 다시 가져와 주세요.');
+    }
+    if (guestData.count().unavailable) throw new Error('손상된 기기 데이터는 삭제할 수 없어요.');
+    for (const key of GUEST_KEYS) {
+      localStorage.removeItem(key);
     }
   },
 };
+
+/** 복구 전 원문과 변경 내역을 먼저 보여준다. 백업에는 인증 정보와 타이머를 포함하지 않는다. */
+export function prepareGuestRecovery() {
+  const snapshot = guestData.snapshot();
+  const changes: { key: GuestKey; replacement: unknown[] | null; description: string }[] = [];
+  const labels = { [STORAGE_KEYS.logs]: '기록', [STORAGE_KEYS.characters]: '캐릭터', [STORAGE_KEYS.settings]: '설정' };
+  GUEST_KEYS.forEach((key, i) => {
+    const raw = snapshot[i];
+    if (raw === null) return;
+    try {
+      const value = JSON.parse(raw);
+      if (key === STORAGE_KEYS.settings) {
+        assertValidSettings(value);
+      } else if (Array.isArray(value)) {
+        const rows = validRows(key, value);
+        if (rows.length !== value.length) {
+          changes.push({
+            key,
+            replacement: rows,
+            description: `${labels[key]} ${rows.length}건 유지, 오류·중복 ${value.length - rows.length}건 제외`,
+          });
+        }
+      } else {
+        throw new Error('목록 형식 오류');
+      }
+    } catch {
+      changes.push({ key, replacement: null, description: `읽을 수 없는 게스트 ${labels[key]} 전체 초기화` });
+    }
+  });
+  return {
+    backup: JSON.stringify(Object.fromEntries(GUEST_KEYS.map((key, i) => [key, snapshot[i]])), null, 2),
+    summary: changes.map(change => change.description).join(' · '),
+    apply() {
+      if (guestData.snapshot().some((value, i) => value !== snapshot[i])) {
+        throw new Error('백업 후 기기 데이터가 바뀌었어요. 다시 확인하고 백업해주세요.');
+      }
+      for (const { key, replacement } of changes) {
+        if (replacement === null) localStorage.removeItem(key);
+        else writeJson(key, replacement);
+      }
+    },
+  };
+}
 
 /* ------------------------------------------------------------------ */
 /* 기기 로컬 전용 상태 (DB 동기화 대상 아님)                              */
@@ -259,20 +386,24 @@ export const guestData = {
 
 export interface UiPrefs {
   selectedCharacterId: UUID | null;
+  /** 시작·끝 스샷 OCR 인식 모드 (기기별 기억) */
+  ocrMode?: 'local' | 'vision';
 }
 
 export const localPrefs = {
   getUi(): UiPrefs {
-    return readJson<UiPrefs>(STORAGE_KEYS.ui, { selectedCharacterId: null });
+    const stored = readJson<Partial<UiPrefs> | null>(STORAGE_KEYS.ui, null);
+    return { selectedCharacterId: null, ...(stored && typeof stored === 'object' ? stored : {}) };
   },
-  setUi(prefs: UiPrefs): void {
-    writeJson(STORAGE_KEYS.ui, prefs);
+  /** 기존 값과 병합해 저장 (한 항목만 바꿔도 다른 항목이 지워지지 않도록) */
+  setUi(patch: Partial<UiPrefs>): void {
+    writePreference(STORAGE_KEYS.ui, { ...localPrefs.getUi(), ...patch });
   },
   getTimer(): PersistedTimerState | null {
     return readJson<PersistedTimerState | null>(STORAGE_KEYS.timer, null);
   },
   setTimer(state: PersistedTimerState): void {
-    writeJson(STORAGE_KEYS.timer, state);
+    writePreference(STORAGE_KEYS.timer, state);
   },
   clearTimer(): void {
     try {
