@@ -20,8 +20,7 @@ import { parseKoreanMeso } from './format';
 import {
   binarizeWhite,
   EXP_FONT,
-  findTextBand,
-  parseExpPercent,
+  readExpBar,
   recognizeBand,
   WIDGET_FONT,
   type Bitmap,
@@ -524,11 +523,9 @@ async function readLocalInner(
       const y0 = Math.max(0, H - 14);
       const strip = ctx.getImageData(x0, y0, w, H - y0).data;
       const bm = binarizeWhite(strip, w, H - y0, EXP_FONT.threshold);
-      const top = findTextBand(bm, EXP_FONT.height);
-      const text = top >= 0 ? recognizeBand(bm, top, EXP_FONT).text : '';
-      const exp = parseExpPercent(text);
-      if (exp !== null) snap.expPercent = exp;
-      lines.push(`경험치 바: ${text || '(없음)'}`);
+      const exp = readExpBar(bm);
+      if (exp.value !== null) snap.expPercent = exp.value;
+      lines.push(`경험치 바: ${exp.text || '(없음)'}`);
     }
 
     // 조각 창: "/1000" 앵커 → 오른쪽 숫자

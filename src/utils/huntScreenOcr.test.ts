@@ -15,6 +15,7 @@ import {
   glyphDistance,
   findTextBand,
   parseExpPercent,
+  readExpBar,
   recognizeBand,
   WIDGET_FONT,
   type HudFont,
@@ -67,6 +68,21 @@ describe('경험치 바 (고정 폰트 견본 비교)', () => {
     const { text } = recognizeBand(bm, findTextBand(bm, EXP_FONT.height), EXP_FONT);
     expect(text).toContain('?');
     expect(parseExpPercent(text)).toBeNull();
+    expect(readExpBar(bm).value).toBeNull();
+  });
+
+  it('바로 위에 밝은 창이 겹쳐도 경험치 형식이 맞는 줄을 읽음', () => {
+    const rows = renderText('3,155,453,029,146[57.151%]', EXP_FONT);
+    const width = rows[0].length;
+    const bm = bitmapFromRows(rows.map((r, y) => (y < 2 ? '#'.repeat(width) : r)));
+    // 흰 픽셀이 가장 많은 띠는 글자 줄(y=2)이 아니라 밝은 창 쪽
+    expect(findTextBand(bm, EXP_FONT.height)).not.toBe(2);
+    expect(readExpBar(bm).value).toBe(57.151);
+  });
+
+  it('줄마다 다른 경험치가 읽히면 어느 쪽인지 알 수 없으므로 null', () => {
+    const bm = bitmapFromRows([...renderText('[56.476%]', EXP_FONT), ...renderText('[57.151%]', EXP_FONT)]);
+    expect(readExpBar(bm).value).toBeNull();
   });
 });
 
@@ -95,10 +111,21 @@ describe('견본 오분류 방지', () => {
       }
   });
 
-  it('조각 창: 견본에 없는 6·8 모양은 5·9로 새지 않고 ?', () => {
-    // 5×5 폰트 규칙으로 그린 6·8 (견본 미등록) — 예전엔 9(거리 2)·5(거리 4)로 통과했음
-    expect(classifyGlyph('.###./#...#/.###./#...#/.###.', WIDGET_FONT).ch).toBe('?');
-    expect(classifyGlyph('.###./#..../####./#...#/.###.', WIDGET_FONT).ch).toBe('?');
+  it.each(fonts)('%s: 0~9 견본이 모두 있음', (_name, font) => {
+    for (const d of '0123456789') expect(font.glyphs[d]?.length, d).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['6', '8'],
+    ['8', '9'],
+  ])('조각 창: %s·%s 사이 애매한 모양은 ?', (a, b) => {
+    const p = WIDGET_FONT.glyphs[a][0];
+    const q = WIDGET_FONT.glyphs[b][0];
+    const i = [...p].findIndex((c, k) => c !== '/' && c !== q[k]);
+    const mid = p.slice(0, i) + q[i] + p.slice(i + 1);
+    expect(glyphDistance(mid, p)).toBe(1);
+    expect(glyphDistance(mid, q)).toBe(1);
+    expect(classifyGlyph(mid, WIDGET_FONT).ch).toBe('?');
   });
 
   it('경험치 바: 두 숫자 사이 애매한 모양(8과 9에 1px씩)은 ?', () => {
@@ -151,6 +178,14 @@ describe('솔 에르다 조각 창', () => {
     const anchor = findGaugeAnchor(bm);
     expect(anchor).toEqual({ x: 30, y: 2 });
     expect(readFragmentsNearAnchor(bm, anchor!)).toEqual({ value: 24, text: '24' });
+  });
+
+  it.each([
+    ['6', 316],
+    ['8', 318],
+  ])('%s이 들어간 조각 수를 읽음', (last, value) => {
+    const bm = bitmapFromRows(layout([['3', 97], ['1', 104], [last, 109]]));
+    expect(readFragmentsNearAnchor(bm, findGaugeAnchor(bm)!)).toEqual({ value, text: String(value) });
   });
 
   it('조각 숫자 중 견본에 없는 모양이 있으면 값 없음', () => {

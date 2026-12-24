@@ -33,7 +33,7 @@ export interface HudFont {
   threshold: number;
   /**
    * 허용 거리 (다른 픽셀 수). 고정 픽셀 폰트라 실제 스샷 글자는 견본과 0px 차이.
-   * 크게 잡으면 견본에 없는 글자(예: 조각 창 6·8)가 비슷한 숫자(5·9)로 조용히 통과하므로 1로 둔다.
+   * 크게 잡으면 일부가 가려진 글자가 비슷한 숫자(예: 조각 창 8 과 6·9 는 2px 차이)로 조용히 통과하므로 1로 둔다.
    */
   maxDistance: number;
   glyphs: Record<string, string[]>;
@@ -172,10 +172,30 @@ export function parseExpPercent(text: string): number | null {
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
 
+/**
+ * 경험치 바 영역 비트맵 → %
+ * 바로 위에 체력 창·퀵슬롯처럼 밝은 창이 겹치면 흰 픽셀이 가장 많은 띠가 글자 줄이 아닐 수 있으므로,
+ * 모든 행 띠를 읽어 경험치 형식에 맞는 줄을 쓴다. 줄마다 다른 값이 나오면 알 수 없으므로 null.
+ */
+export function readExpBar(bm: Bitmap): { value: number | null; text: string } {
+  const hits: Array<{ value: number; text: string }> = [];
+  for (let top = 0; top + EXP_FONT.height <= bm.h; top++) {
+    const { text } = recognizeBand(bm, top, EXP_FONT);
+    const value = parseExpPercent(text);
+    if (value !== null) hits.push({ value, text });
+  }
+  if (hits.length > 0) {
+    const same = hits.every((h) => h.value === hits[0].value);
+    return { value: same ? hits[0].value : null, text: same ? hits[0].text : hits.map((h) => h.text).join(' / ') };
+  }
+  const top = findTextBand(bm, EXP_FONT.height);
+  return { value: null, text: top >= 0 ? recognizeBand(bm, top, EXP_FONT).text : '' };
+}
+
 /* ------------------------------------------------------------------ */
 /* 견본 (1366×768 스샷에서 추출)                                         */
 /*   경험치: 0-9 , . [ ] % | (| 는 바 끝 커서)                            */
-/*   조각 창: 0-5 7 9 / — 6·8 은 아직 견본 없음 → 해당 숫자는 "?" 로 읽혀 수동 입력  */
+/*   조각 창: 0-9 /                                                    */
 /* ------------------------------------------------------------------ */
 
 export const EXP_FONT: HudFont = {
@@ -262,8 +282,14 @@ export const WIDGET_FONT: HudFont = {
     "5": [
       "#####/#..../####./....#/####.",
     ],
+    "6": [
+      ".###./#..../####./#...#/.###.",
+    ],
     "7": [
       "####/...#/...#/..#./..#.",
+    ],
+    "8": [
+      ".###./#...#/.###./#...#/.###.",
     ],
     "9": [
       ".###./#...#/.####/....#/.###.",
