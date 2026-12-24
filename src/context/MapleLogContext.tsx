@@ -26,7 +26,7 @@ import {
 } from '../types/maple';
 import { generateId, localPrefs, localRepository, sortLogsDesc, type MapleLogRepository } from '../services/storage';
 import { importGuestData, type GuestImportResult } from '../services/migration';
-import { isSameLocalMonth } from '../utils/format';
+import { logsInPeriod } from '../utils/stats';
 
 export type StorageMode = 'guest' | 'cloud';
 
@@ -253,7 +253,7 @@ export function MapleLogProvider({
     }
     const key = generateId();
     activeFormKey.current = key;
-    // 지난 저장·안내 알림이 새 기록 창을 가리지 않도록 정리한다. 도핑·완료·오류 알림은 남긴다.
+    // 지난 저장·안내 알림이 새 기록 창을 가리지 않도록 정리한다. 오류 알림은 남긴다.
     setToasts((prev) => prev.filter((t) => t.kind !== 'success' && t.kind !== 'info'));
     setLogForm({ ...req, key });
   }, [pushToast]);
@@ -341,17 +341,20 @@ export function useMapleLog(): MapleLogContextValue {
   return ctx;
 }
 
+/** 캐릭터 필터만 적용된 전체 기간 기록 (최신순) */
+export function useCharacterLogs(): HuntingLog[] {
+  const { logs, filter } = useMapleLog();
+  return useMemo(
+    () => (filter.characterId === null ? logs : logs.filter((l) => l.character_id === filter.characterId)),
+    [logs, filter.characterId],
+  );
+}
+
 /** 대시보드 공통 필터(기간 + 캐릭터)가 적용된 기록 (최신순) */
 export function useFilteredLogs(): HuntingLog[] {
-  const { logs, filter } = useMapleLog();
-  return useMemo(() => {
-    const now = new Date();
-    return logs.filter(
-      (l) =>
-        (filter.characterId === null || l.character_id === filter.characterId) &&
-        (filter.period === 'all' || isSameLocalMonth(l.hunted_at, now)),
-    );
-  }, [logs, filter]);
+  const { filter } = useMapleLog();
+  const logs = useCharacterLogs();
+  return useMemo(() => logsInPeriod(logs, filter.period, new Date()), [logs, filter.period]);
 }
 
 /** 캐릭터 id → Character 조회 맵 */

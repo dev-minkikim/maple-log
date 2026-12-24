@@ -1,17 +1,9 @@
-import { AlertTriangle, CheckCircle2, FlaskConical, Info, PartyPopper, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMapleLog } from '../context/MapleLogContext';
 import type { ToastKind } from '../types/maple';
 
 const STYLES: Record<ToastKind, { ring: string; icon: ReactNode }> = {
-  doping: {
-    ring: 'border-maple-erda/60 bg-purple-950/90',
-    icon: <FlaskConical className="size-5 text-maple-erda" aria-hidden />,
-  },
-  complete: {
-    ring: 'border-maple-orange/60 bg-orange-950/90',
-    icon: <PartyPopper className="size-5 text-maple-orange" aria-hidden />,
-  },
   success: {
     ring: 'border-emerald-500/50 bg-emerald-950/90',
     icon: <CheckCircle2 className="size-5 text-emerald-400" aria-hidden />,

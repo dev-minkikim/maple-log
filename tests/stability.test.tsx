@@ -9,7 +9,6 @@ import { readScreenSnapshot, type ScreenSnapshot } from '../src/utils/huntScreen
 
 vi.mock('../src/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'test' }, configured: true }) }));
 vi.mock('../src/services/supabaseClient', () => ({ supabase: null, enabledOAuthProviders: [] }));
-vi.mock('../src/components/DashboardStats', () => ({ default: () => null }));
 vi.mock('../src/utils/huntScreenOcr', async importOriginal => ({
   ...await importOriginal<typeof import('../src/utils/huntScreenOcr')>(),
   readScreenSnapshot: vi.fn(),
@@ -162,49 +161,6 @@ it('설정 로드 중 및 실패 시 설정 열기와 저장 차단', async () =
   expect(update).not.toHaveBeenCalled();
 });
 
-it('완료 알림은 클릭할 때의 캐릭터와 완료 시점의 120분을 사용하고 새 타이머를 초기화하지 않음', async () => {
-  vi.useFakeTimers();
-  const ch = await repo.upsertCharacter({ nickname: '테스트', ocid: 'real', world_name: '베라', job_class: '렌', avatar_url: null, combat_power: 1, level: 291 });
-  await render();
-  await click('시작');
-  const first = localPrefs.getTimer()!;
-  await act(async () => {
-    vi.setSystemTime(Date.now() + 120 * 60_000);
-    window.dispatchEvent(new Event('focus'));
-  });
-  await click('초기화');
-  const next = await act(async () => context.saveCharacter({
-    nickname: '두번째', ocid: 'second', world_name: '베라', job_class: '렌', avatar_url: null, combat_power: 2, level: 292,
-  }));
-  expect(next.id).not.toBe(ch.id);
-  await click('시작');
-  const second = localPrefs.getTimer()!;
-  expect(second.sessionId).not.toBe(first.sessionId);
-  await click('이 시간으로 기록하기');
-  expect(input('lf-duration').value).toBe('120');
-  expect(input('lf-character').value).toBe(next.id);
-  expect(context.logForm?.prefill?.hunted_at).toBe(new Date(first.sessionStartedAt!).toISOString());
-  await fill('lf-ground', '도원경');
-  await click('기록 저장');
-  expect(context.logs).toHaveLength(1);
-  expect(localPrefs.getTimer()).toEqual(second);
-});
-
-it('완료 후 삭제된 캐릭터의 ID가 남아 있어도 미지정으로 기록', async () => {
-  vi.useFakeTimers();
-  const ch = await repo.upsertCharacter({ nickname: '테스트', ocid: 'real', world_name: '베라', job_class: '렌', avatar_url: null, combat_power: 1, level: 291 });
-  await render();
-  await click('시작');
-  await act(async () => {
-    vi.setSystemTime(Date.now() + 120 * 60_000);
-    window.dispatchEvent(new Event('focus'));
-  });
-  await act(async () => context.removeCharacter(ch.id));
-  await act(async () => context.selectCharacter(ch.id));
-  await click('이 시간으로 기록하기');
-  expect(context.logForm?.prefill?.character_id).toBeNull();
-});
-
 it('중복 열기 요청은 기존 입력과 key를 지키고 안내를 한 번 표시', async () => {
   await render();
   await act(async () => context.openLogForm());
@@ -216,19 +172,15 @@ it('중복 열기 요청은 기존 입력과 key를 지키고 안내를 한 번 
   expect(context.toasts.filter(t => t.title.includes('이미 기록'))).toHaveLength(1);
 });
 
-it('기록 쓰기 실패 시 모달, 입력값, 완료 타이머 유지', async () => {
+it('기록 쓰기 실패 시 모달과 입력값 유지', async () => {
   await render();
-  await click('시작');
-  await click('종료');
-  const completed = localPrefs.getTimer();
-  await click('이 시간으로 재획 기록하기');
+  await act(async () => context.openLogForm({ prefill: { duration_minutes: 60 } }));
   await fill('lf-ground', '도원경');
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
   await click('기록 저장');
   expect(input('lf-ground').value).toBe('도원경');
   expect(context.logs).toHaveLength(0);
   expect(localStorage.getItem(STORAGE_KEYS.logs)).toBeNull();
-  expect(localPrefs.getTimer()).toEqual(completed);
   expect(context.toasts.at(-1)?.title).toBe('저장 실패');
 });
 
@@ -253,7 +205,7 @@ it('저장 중 취소, ESC, 배경 클릭 차단과 이전 key 닫기 무시', a
   expect(context.logForm).not.toBeNull();
 });
 
-it('촬영 시각 없는 두 번째 파일은 순서 유지, 분석 중 수동값 보호, 삭제 시 타이머 값 복원', async () => {
+it('촬영 시각 없는 두 번째 파일은 순서 유지, 분석 중 수동값 보호, 삭제 시 원래 값 복원', async () => {
   await render();
   await act(async () => context.openLogForm({ prefill: { duration_minutes: 120 } }));
   const initialDate = input('lf-date').value;
@@ -361,11 +313,11 @@ it('스샷만 올린 상태에서도 닫기 전에 확인', async () => {
   expect(context.logForm).not.toBeNull();
 });
 
-it('기록 창을 열면 저장·안내 알림만 정리하고 나머지 알림은 유지', async () => {
+it('기록 창을 열면 저장·안내 알림만 정리하고 오류 알림은 유지', async () => {
   await render();
   await act(async () => {
-    for (const kind of ['success', 'info', 'doping', 'complete', 'error'] as const) context.pushToast({ kind, title: kind });
+    for (const kind of ['success', 'info', 'error'] as const) context.pushToast({ kind, title: kind });
   });
   await act(async () => context.openLogForm());
-  expect(context.toasts.map(t => t.kind)).toEqual(['doping', 'complete', 'error']);
+  expect(context.toasts.map(t => t.kind)).toEqual(['error']);
 });

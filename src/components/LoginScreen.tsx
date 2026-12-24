@@ -22,7 +22,7 @@ function LoginLayout({ children }: { children: ReactNode }) {
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-50">
               Maple<span className="text-maple-orange">Log</span>
             </h1>
-            <p className="mt-1 text-sm text-slate-400">재획 타이머 · 실질 수익 기록</p>
+            <p className="mt-1 text-sm text-slate-400">재획 기록 · 수익 통계</p>
           </div>
         </div>
         <section className="card p-5 sm:p-6" aria-label="로그인">

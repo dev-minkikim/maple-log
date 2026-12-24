@@ -71,8 +71,8 @@ export interface UserSettings {
   /** { "스카니아": 9800000, ... } */
   world_fragment_prices: Record<string, number>;
   favorite_grounds: string[];
-  doping_alert_interval_min: number;
-  sound_enabled: boolean;
+  /** 이번 달 목표 수익(메소). 정하지 않으면 null */
+  monthly_meso_goal: number | null;
 }
 
 export type UserSettingsUpdate = Partial<Omit<UserSettings, 'user_id'>>;
@@ -82,8 +82,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   default_fragment_price: 10_000_000,
   world_fragment_prices: {},
   favorite_grounds: ['아르테리아', '카르시온', '오디움', '도원경'],
-  doping_alert_interval_min: 30,
-  sound_enabled: true,
+  monthly_meso_goal: null,
 };
 
 /* ------------------------------------------------------------------ */
@@ -127,25 +126,7 @@ export function characterInsertFromApi(res: NexonCharacterResponse): CharacterIn
 /* ------------------------------------------------------------------ */
 /* UI 전용 타입                                                         */
 /* ------------------------------------------------------------------ */
-export type TimerStatus = 'idle' | 'running' | 'paused' | 'completed';
-
-export interface PersistedTimerState {
-  sessionId: UUID | null;
-  status: TimerStatus;
-  targetMs: number;
-  /** 일시정지 전까지 누적된 시간 */
-  accumulatedMs: number;
-  /** running 상태일 때 마지막 (재)시작 시각 (epoch ms) */
-  startedAt: number | null;
-  /** 세션 최초 시작 시각 (기록의 hunted_at 으로 사용) */
-  sessionStartedAt: number | null;
-  /** 마지막으로 발동한 도핑 알림 회차 */
-  lastAlertStep: number;
-  /** completed 상태가 목표 도달이 아닌 수동 종료로 생겼는지 */
-  endedManually: boolean;
-}
-
-export type PeriodFilter = 'month' | 'all';
+export type PeriodFilter = 'month' | 'lastMonth' | 'all';
 
 export interface DashboardFilter {
   period: PeriodFilter;
@@ -153,7 +134,7 @@ export interface DashboardFilter {
   characterId: UUID | null;
 }
 
-export type ToastKind = 'doping' | 'complete' | 'success' | 'error' | 'info';
+export type ToastKind = 'success' | 'error' | 'info';
 
 export interface ToastAction {
   label: string;
@@ -177,8 +158,6 @@ export interface LogFormRequest {
   editing?: HuntingLog;
   /** 새 기록일 때 미리 채울 값 */
   prefill?: Partial<HuntingLogInsert>;
-  /** 저장 성공 후 콜백 (예: 타이머 초기화) */
-  onSaved?: (log: HuntingLog) => void;
 }
 
 /** 열린 기록 모달 상태: openLogForm 호출마다 새 key가 부여돼 모달이 리마운트된다 */

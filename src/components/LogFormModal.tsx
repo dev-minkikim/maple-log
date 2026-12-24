@@ -8,12 +8,14 @@ import {
   calcTotalProfit,
   formatIntegerInput,
   formatMeso,
+  formatMesoShort,
   formatNumber,
   parseNumberInput,
   resolveFragmentPrice,
   toDateTimeLocalValue,
   type FragmentPriceSource,
 } from '../utils/format';
+import { findNewRecords, type NewRecord } from '../utils/stats';
 import HuntScreenshotPanel from './HuntScreenshotPanel';
 import Modal from './Modal';
 
@@ -78,8 +80,13 @@ function Field({
   );
 }
 
+function recordLabel({ kind, value }: NewRecord): string {
+  if (kind === 'fragments') return `시간당 최다 조각 ${formatNumber(value, 1)}개`;
+  return `${kind === 'hourly' ? '최고 시급' : '하루 최고 수익'} ${formatMesoShort(value)}`;
+}
+
 export default function LogFormModal({ request }: { request: LogFormState }) {
-  const { characters, settings, selectedCharacterId, createLog, updateLog, closeLogForm, pushToast } = useMapleLog();
+  const { characters, logs, settings, selectedCharacterId, createLog, updateLog, closeLogForm, pushToast } = useMapleLog();
   const editing = request.editing;
 
   const worldOf = (characterId: string) => characters.find((c) => c.id === characterId)?.world_name ?? null;
@@ -130,7 +137,7 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
   });
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  // 직접 쓴 값과 타이머 초기값은 원본에 유지한다. OCR은 화면에 덧씌우는 임시 값이다.
+  // 직접 쓴 값과 처음 채워진 값은 원본에 유지한다. OCR은 화면에 덧씌우는 임시 값이다.
   const manual = useRef(new Set<keyof FormState>());
   const [ocrValues, setOcrValues] = useState<Partial<Pick<FormState, AutoField>>>({});
   const [analyzing, setAnalyzing] = useState(false);
@@ -248,12 +255,13 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
     setSaving(true);
     try {
       const saved = editing ? await updateLog(editing.id, payload) : await createLog(payload);
+      const records = editing ? [] : findNewRecords(logs, saved);
+      const summary = `${saved.hunting_ground} · 실질 수익 ${formatMeso(calcTotalProfit(saved))} 메소`;
       pushToast({
         kind: 'success',
-        title: editing ? '기록을 수정했어요' : '재획 기록을 저장했어요',
-        message: `${saved.hunting_ground} · 실질 수익 ${formatMeso(calcTotalProfit(saved))} 메소`,
+        title: records.length > 0 ? '신기록 달성! 재획 기록을 저장했어요' : editing ? '기록을 수정했어요' : '재획 기록을 저장했어요',
+        message: [...records.map(recordLabel), summary].join(' · '),
       });
-      request.onSaved?.(saved);
       closeLogForm(request.key);
     } catch (err) {
       pushToast({ kind: 'error', title: '저장 실패', message: err instanceof Error ? err.message : String(err) });

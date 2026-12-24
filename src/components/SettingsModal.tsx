@@ -1,15 +1,13 @@
-import { Bell, Gem, MapPin, Plus, Settings, Trash2, Volume2, X } from 'lucide-react';
+import { Gem, MapPin, Plus, Settings, Trash2, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useMapleLog } from '../context/MapleLogContext';
 import { formatIntegerInput, formatMeso, parseNumberInput } from '../utils/format';
-import { initAudio, playDopingAlert } from '../utils/sound';
 import Modal from './Modal';
 
 const KNOWN_WORLDS = [
   '스카니아', '베라', '루나', '제니스', '크로아', '유니온', '엘리시움', '이노시스',
   '레드', '오로라', '아케인', '노바', '에오스', '핼리오스', '챌린저스', '리부트',
 ];
-const INTERVAL_PRESETS = [15, 20, 30, 60];
 
 interface WorldRow {
   key: number;
@@ -44,8 +42,6 @@ export default function SettingsModal() {
   );
   const [favorites, setFavorites] = useState<string[]>(settings.favorite_grounds);
   const [newGround, setNewGround] = useState('');
-  const [interval, setIntervalStr] = useState(String(settings.doping_alert_interval_min));
-  const [soundEnabled, setSoundEnabled] = useState(settings.sound_enabled);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -85,17 +81,12 @@ export default function SettingsModal() {
       worldPrices[w] = Math.round(p);
     }
 
-    const iv = Number(interval);
-    if (!Number.isInteger(iv) || iv < 1 || iv > 240) return setError('도핑 알림 주기는 1~240분 사이 정수여야 해요.');
-
     setSaving(true);
     try {
       await updateSettings({
         default_fragment_price: Math.round(dp),
         world_fragment_prices: worldPrices,
         favorite_grounds: favorites,
-        doping_alert_interval_min: iv,
-        sound_enabled: soundEnabled,
       });
       pushToast({ kind: 'success', title: '설정을 저장했어요' });
       close();
@@ -228,77 +219,6 @@ export default function SettingsModal() {
             <button type="button" className="btn-ghost shrink-0" onClick={() => addGround()} disabled={!newGround.trim()}>
               <Plus className="size-4" aria-hidden /> 추가
             </button>
-          </div>
-        </section>
-
-        {/* 알림 */}
-        <section>
-          <SectionTitle
-            icon={<Bell className="size-4 text-amber-300" aria-hidden />}
-            title="도핑 알림"
-            desc="재획 타이머 진행 중 설정한 주기마다 알림이 울려요."
-          />
-          <label htmlFor="st-interval" className="label">
-            알림 주기 (분)
-          </label>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {INTERVAL_PRESETS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setIntervalStr(String(m))}
-                className={`chip ${
-                  interval === String(m)
-                    ? 'border-maple-erda/70 bg-maple-erda/15 text-purple-200'
-                    : 'border-slate-600/60 bg-slate-800/60 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                {m}분
-              </button>
-            ))}
-            <input
-              id="st-interval"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={240}
-              className="input w-20 text-right"
-              value={interval}
-              onChange={(e) => setIntervalStr(e.target.value)}
-            />
-          </div>
-
-          <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-900/50 px-3 py-2.5">
-            <div className="flex items-center gap-2 text-sm text-slate-200">
-              <Volume2 className="size-4 text-slate-400" aria-hidden />
-              알림음
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="rounded-md px-2 py-1 text-xs text-slate-400 hover:bg-slate-700/60 hover:text-slate-100"
-                onClick={() => {
-                  initAudio();
-                  playDopingAlert();
-                }}
-              >
-                미리 듣기
-              </button>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={soundEnabled}
-                aria-label="알림음 켜기"
-                onClick={() => setSoundEnabled((v) => !v)}
-                className={`relative h-6 w-11 rounded-full transition ${soundEnabled ? 'bg-maple-orange' : 'bg-slate-600'}`}
-              >
-                <span
-                  className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${
-                    soundEnabled ? 'translate-x-5' : ''
-                  }`}
-                />
-              </button>
-            </div>
           </div>
         </section>
       </div>

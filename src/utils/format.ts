@@ -2,6 +2,7 @@ import type { HuntingLog, UserSettings } from '../types/maple';
 
 const EOK = 100_000_000; // 억
 const MAN = 10_000; // 만
+const JO = 1_000_000_000_000; // 조
 
 const numberFmt = new Intl.NumberFormat('ko-KR');
 
@@ -37,19 +38,18 @@ export function formatMeso(value: number, withUnit = false): string {
 }
 
 /**
- * 차트 축·좁은 공간용 축약 포맷.
- *   12_3456_7890 → "12.3억", 4567_0000 → "4,567만", 0 → "0"
+ * 대시보드의 큰 숫자·차트용 축약 포맷. 유효 숫자만 남기고 버림한다.
+ *   49_8500_0000 → "49.85억", 113_6000_0000 → "113.6억", 7850_6000 → "7,850만"
  */
-export function formatMesoCompact(value: number): string {
-  if (!Number.isFinite(value) || value === 0) return '0';
+export function formatMesoShort(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const abs = Math.floor(Math.abs(value));
   const sign = value < 0 ? '-' : '';
-  const abs = Math.abs(value);
-  if (abs >= EOK) {
-    const v = abs / EOK;
-    return `${sign}${v >= 100 ? numberFmt.format(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')}억`;
-  }
-  if (abs >= MAN) return `${sign}${numberFmt.format(Math.round(abs / MAN))}만`;
-  return `${sign}${numberFmt.format(Math.round(abs))}`;
+  if (abs < MAN) return `${sign}${numberFmt.format(abs)}`;
+  if (abs < EOK) return `${sign}${numberFmt.format(Math.floor(abs / MAN))}만`;
+  const [unit, name] = abs < JO ? [EOK, '억'] : [JO, '조'];
+  const digits = abs / unit < 100 ? 100 : 10;
+  return `${sign}${formatNumber(Math.floor(abs / (unit / digits)) / digits, 2)}${name}`;
 }
 
 /** 분 → "2시간 30분" / "45분" */
@@ -60,22 +60,6 @@ export function formatDuration(totalMinutes: number): string {
   if (h === 0) return `${rest}분`;
   if (rest === 0) return `${numberFmt.format(h)}시간`;
   return `${numberFmt.format(h)}시간 ${rest}분`;
-}
-
-/**
- * ms → "1:05:09" 또는 "05:09"
- * @param rounding 경과 시간은 'floor'(기본), 남은 시간(카운트다운)은 'ceil'
- *   → 남은 1~999ms는 "00:01", 정확히 0일 때만 "00:00"
- */
-export function formatClock(ms: number, rounding: 'floor' | 'ceil' = 'floor'): string {
-  const sec = ms / 1000;
-  const totalSec = Math.max(0, rounding === 'ceil' ? Math.ceil(sec) : Math.floor(sec));
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  const mm = String(m).padStart(2, '0');
-  const ss = String(s).padStart(2, '0');
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 /** "1,234,000" / "1234000" → 1234000. 빈 값이나 잘못된 값은 null */
@@ -93,7 +77,7 @@ export function formatIntegerInput(raw: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-const KOREAN_UNIT: Record<string, number> = { 조: 1_000_000_000_000, 억: EOK, 만: MAN };
+const KOREAN_UNIT: Record<string, number> = { 조: JO, 억: EOK, 만: MAN };
 
 /**
  * 한글 단위가 섞인 메소 문자열 → 정수. 숫자를 찾지 못하면 null

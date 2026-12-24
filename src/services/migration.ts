@@ -65,9 +65,9 @@ export async function importGuestData(local: MapleLogRepository, cloud: MapleLog
   if (hasSettings) {
     const cloudHasSettings = isSettingsRowAware(cloud) ? await cloud.hasSettingsRow() : true;
     if (!cloudHasSettings) {
-      const { user_id: _ignored, ...rest } = settings;
+      const { user_id: _ignored, monthly_meso_goal: goal, ...rest } = settings;
       void _ignored;
-      await cloud.updateSettings(rest);
+      await cloud.updateSettings(goal === null ? rest : { ...rest, monthly_meso_goal: goal });
       settingsApplied = true;
     }
   }

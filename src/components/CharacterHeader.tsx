@@ -16,9 +16,9 @@ function MockBadge() {
   );
 }
 
-function Avatar({ character, size = 'lg' }: { character: Character; size?: 'sm' | 'lg' }) {
+export function CharacterAvatar({ character, size = 'lg' }: { character: Character; size?: 'sm' | 'lg' }) {
   const [broken, setBroken] = useState(false);
-  const cls = size === 'lg' ? 'size-20' : 'size-7';
+  const cls = size === 'lg' ? 'size-20' : 'size-10';
   if (character.avatar_url && !broken) {
     return (
       <img
@@ -31,13 +31,13 @@ function Avatar({ character, size = 'lg' }: { character: Character; size?: 'sm' 
   }
   return (
     <div className={`${cls} flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-maple-orange/30 to-maple-erda/30`}>
-      <UserRound className={size === 'lg' ? 'size-10 text-slate-200/80' : 'size-4 text-slate-200/80'} aria-hidden />
+      <UserRound className={size === 'lg' ? 'size-10 text-slate-200/80' : 'size-5 text-slate-200/80'} aria-hidden />
     </div>
   );
 }
 
 export default function CharacterHeader() {
-  const { characters, selectedCharacter, selectCharacter, saveCharacter, removeCharacter, pushToast } = useMapleLog();
+  const { selectedCharacter, saveCharacter, removeCharacter, pushToast } = useMapleLog();
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -132,7 +132,7 @@ export default function CharacterHeader() {
           {c ? (
             <>
               {/* key: 캐릭터·이미지가 바뀌면 리마운트해 이전 이미지의 broken 상태를 초기화 */}
-              <Avatar key={c.avatar_url ?? c.id} character={c} />
+              <CharacterAvatar key={c.avatar_url ?? c.id} character={c} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="truncate text-xl font-bold text-slate-50">{c.nickname}</h2>
@@ -201,34 +201,6 @@ export default function CharacterHeader() {
           </button>
         </form>
       </div>
-
-      {/* 등록 캐릭터 전환 */}
-      {characters.length > 1 && (
-        <div className="mt-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="등록된 캐릭터">
-          {characters.map((ch) => {
-            const active = ch.id === c?.id;
-            return (
-              <button
-                key={ch.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => selectCharacter(ch.id)}
-                className={`chip shrink-0 py-1 pl-1 ${
-                  active
-                    ? 'border-maple-orange/70 bg-maple-orange/15 text-orange-200'
-                    : 'border-slate-600/60 bg-slate-800/50 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                <Avatar key={ch.avatar_url ?? ch.id} character={ch} size="sm" />
-                {ch.nickname}
-                <span className="text-slate-500">Lv.{ch.level}</span>
-                {isMockCharacter(ch) && <span className="text-[10px] font-bold text-amber-300">M</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
     </section>
   );
 }

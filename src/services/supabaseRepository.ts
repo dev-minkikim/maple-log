@@ -146,11 +146,10 @@ export class SupabaseRepository implements MapleLogRepository {
   }
 
   async updateSettings(patch: UserSettingsUpdate): Promise<UserSettings> {
-    const current = await this.getSettings();
-    const next: UserSettings = { ...current, ...patch, user_id: this.userId };
+    // 바꾼 항목만 보낸다: 나머지는 기존 값(첫 저장이면 DB 기본값)이 유지된다
     const { data, error } = await this.db
       .from('user_settings')
-      .upsert(next, { onConflict: 'user_id' })
+      .upsert({ ...patch, user_id: this.userId }, { onConflict: 'user_id' })
       .select('*')
       .single();
     if (error) throw toError(error, '설정을 저장하지 못했습니다.');
@@ -218,8 +217,7 @@ function normalizeSettings(r: Row): UserSettings {
     default_fragment_price: num(r.default_fragment_price, DEFAULT_SETTINGS.default_fragment_price),
     world_fragment_prices: prices,
     favorite_grounds: Array.isArray(r.favorite_grounds) ? r.favorite_grounds.map(String) : [...DEFAULT_SETTINGS.favorite_grounds],
-    doping_alert_interval_min: num(r.doping_alert_interval_min, DEFAULT_SETTINGS.doping_alert_interval_min),
-    sound_enabled: typeof r.sound_enabled === 'boolean' ? r.sound_enabled : DEFAULT_SETTINGS.sound_enabled,
+    monthly_meso_goal: numOrNull(r.monthly_meso_goal),
   };
 }
 
@@ -228,6 +226,9 @@ function toError(err: PostgrestError, fallback: string): Error {
   console.error('[MapleLog/Supabase]', err);
   if (err.code === 'PGRST205' || err.code === '42P01') {
     return new Error('DB 테이블이 없습니다. supabase/migrations 의 SQL을 Supabase 프로젝트에 적용했는지 확인해주세요.');
+  }
+  if (err.code === 'PGRST204' || err.code === '42703') {
+    return new Error('DB에 새 항목이 없습니다. supabase/migrations 의 최신 SQL을 Supabase 프로젝트에 적용해주세요.');
   }
   if (err.code === '42501') return new Error('권한이 없습니다. 다시 로그인해주세요.');
   if (err.code === '23514') return new Error('입력값이 DB 제약 조건을 만족하지 않습니다.');

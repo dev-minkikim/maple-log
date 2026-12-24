@@ -1,10 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-maple-bg: #0F172A;
-  --color-maple-card: #1E293B;
+  --color-maple-bg: #0E0B1F;
+  --color-maple-card: #1B1733;
   --color-maple-orange: #F97316;
   --color-maple-erda: #A855F7;
+  /* 차트 색: 어두운 카드 위에서 서로 구분되는지 확인한 조합 */
+  --color-chart-meso: #EA6A12;
+  --color-chart-exp: #0EA5E9;
+  /* 화면 전체의 회색을 남보라 계열로 맞춘다 */
+  --color-slate-50: #F6F4FF;
+  --color-slate-100: #EDEAFB;
+  --color-slate-200: #DCD7F2;
+  --color-slate-300: #CBC5E6;
+  --color-slate-400: #ABA3CF;
+  --color-slate-500: #9189B8;
+  --color-slate-600: #55498C;
+  --color-slate-700: #3A3266;
+  --color-slate-800: #241D45;
+  --color-slate-900: #141029;
+  --color-slate-950: #0A0718;
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
     "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
 }
@@ -17,6 +32,10 @@
   body {
     @apply bg-maple-bg text-slate-200 antialiased;
     font-feature-settings: "tnum" 1;
+    background-image:
+      radial-gradient(900px 520px at 12% -8%, #4a1d7a66, transparent 70%),
+      radial-gradient(800px 480px at 95% 2%, #7a340f55, transparent 70%);
+    background-repeat: no-repeat;
   }
   button:not(:disabled) {
     cursor: pointer;
@@ -34,6 +53,27 @@
 @utility card {
   @apply rounded-2xl border border-slate-700/60 bg-maple-card shadow-lg shadow-black/20;
 }
+/* 주황에서 보라로 이어지는 빛나는 테두리 */
+@utility card-hero {
+  border-radius: var(--radius-2xl);
+  border: 1px solid transparent;
+  background:
+    radial-gradient(420px 220px at 100% 0, #8b3fe04d, transparent 70%) padding-box,
+    radial-gradient(420px 240px at 0 100%, #ea6a1240, transparent 70%) padding-box,
+    linear-gradient(#1f1840, #1f1840) padding-box,
+    linear-gradient(120deg, #ff8a3c, #a855f7) border-box;
+  box-shadow: 0 0 44px #a855f733;
+}
+@utility card-gold {
+  border-radius: var(--radius-2xl);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#1c1636, #1c1636) padding-box,
+    linear-gradient(140deg, #ffd66b, #7a4a12 45%, #ffd66b) border-box;
+}
+@utility goal-fill {
+  background: linear-gradient(90deg, #ea6a12, #c04fd0, #a855f7);
+}
 @utility input {
   @apply w-full rounded-lg border border-slate-600/70 bg-slate-900/60 px-3 py-2 text-sm text-slate-100
     placeholder:text-slate-500 outline-none transition focus:border-maple-orange focus:ring-2 focus:ring-maple-orange/30
@@ -48,6 +88,11 @@
 }
 @utility btn-primary {
   @apply btn bg-maple-orange text-white hover:bg-orange-500/90 active:bg-orange-600;
+}
+@utility btn-hero {
+  @apply btn text-white hover:brightness-110;
+  background: linear-gradient(120deg, #d9560a, #a03be0);
+  box-shadow: 0 6px 24px #a03be055;
 }
 @utility btn-erda {
   @apply btn bg-maple-erda text-white hover:bg-purple-500/90 active:bg-purple-600;

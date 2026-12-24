@@ -1,6 +1,6 @@
 import { ClipboardList, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useCharacterMap, useFilteredLogs, useMapleLog } from '../context/MapleLogContext';
+import { useCharacterLogs, useCharacterMap, useFilteredLogs, useMapleLog } from '../context/MapleLogContext';
 import { sortLogsDesc } from '../services/storage';
 import type { HuntingLog } from '../types/maple';
 import {
@@ -11,6 +11,7 @@ import {
   formatMeso,
   formatNumber,
 } from '../utils/format';
+import { findBests } from '../utils/stats';
 
 const PAGE_SIZE = 20;
 
@@ -46,9 +47,27 @@ function Rates({ log }: { log: HuntingLog }) {
   return <span className="text-[11px] text-slate-500">{parts.join(' · ')}</span>;
 }
 
+function RecordBadge() {
+  return (
+    <span
+      data-record
+      className="ml-1.5 inline-block rounded-full bg-gradient-to-r from-amber-200 to-amber-400 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-amber-950"
+      title="최고 시급 또는 시간당 최다 조각 기록"
+    >
+      신기록
+    </span>
+  );
+}
+
 export default function LogHistoryTable() {
   const { logs: allLogs, deleteLog, openLogForm, pushToast } = useMapleLog();
   const filtered = useFilteredLogs();
+  const characterLogs = useCharacterLogs();
+  const recordIds = useMemo(() => {
+    if (characterLogs.length < 2) return new Set<string>();
+    const best = findBests(characterLogs);
+    return new Set([best.hourly?.log.id, best.fragments?.log.id]);
+  }, [characterLogs]);
   const characterMap = useCharacterMap();
   const [ground, setGround] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -107,10 +126,6 @@ export default function LogHistoryTable() {
               </option>
             ))}
           </select>
-          <button type="button" className="btn-primary py-1.5" onClick={() => openLogForm()}>
-            <Plus className="size-4" aria-hidden />
-            <span className="hidden sm:inline">기록 추가</span>
-          </button>
         </div>
       </header>
 
@@ -123,7 +138,7 @@ export default function LogHistoryTable() {
             </p>
             <p className="mt-1 text-sm text-slate-500">
               {allLogs.length === 0
-                ? '타이머로 사냥을 마치거나 직접 기록을 추가해보세요.'
+                ? '기록을 추가하면 수익 통계가 여기에 나타나요.'
                 : '기간·캐릭터·사냥터 필터를 바꿔보세요.'}
             </p>
           </div>
@@ -145,6 +160,7 @@ export default function LogHistoryTable() {
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-baseline gap-x-2">
                         <span className="font-semibold text-slate-100">{log.hunting_ground}</span>
+                        {recordIds.has(log.id) && <RecordBadge />}
                         <span className="text-xs text-slate-400">{formatDuration(log.duration_minutes)}</span>
                       </p>
                       <p className="text-[11px] text-slate-500">
@@ -215,6 +231,7 @@ export default function LogHistoryTable() {
                       <td className="max-w-28 truncate px-2 py-2.5 text-slate-300">{characterName(log)}</td>
                       <td className="px-2 py-2.5">
                         <span className="font-medium text-slate-100">{log.hunting_ground}</span>
+                        {recordIds.has(log.id) && <RecordBadge />}
                         <div>
                           <Rates log={log} />
                         </div>
