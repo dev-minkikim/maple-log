@@ -1,7 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchCharacter, createMockCharacter } from './nexonApi';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('배포 환경', () => {
+  it.each([
+    () => new Response('timeout', { status: 504, headers: { 'content-type': 'text/plain' } }),
+    () => new Response('', { status: 404 }),
+    () => Promise.reject(new TypeError('network')),
+  ])('프록시 장애 시 최초 검색도 Mock 으로 대체하지 않는다', async respond => {
+    vi.stubEnv('DEV', false);
+    vi.stubGlobal('fetch', respond);
+    await expect(fetchCharacter('테스트')).rejects.toThrow('불러오지 못했습니다');
+  });
+
+  it('키 미설정 프록시가 보낸 Mock 응답은 그대로 허용한다', async () => {
+    vi.stubEnv('DEV', false);
+    const mock = createMockCharacter('테스트');
+    vi.stubGlobal('fetch', () => Response.json(mock));
+    expect(await fetchCharacter('테스트')).toEqual(mock);
+  });
+});
 
 describe('캐릭터 갱신', () => {
   it('네트워크 장애 시 최초 검색만 Mock 허용', async () => {
