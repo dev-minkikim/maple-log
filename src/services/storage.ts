@@ -5,7 +5,6 @@ import {
   type HuntingLog,
   type HuntingLogInsert,
   type HuntingLogUpdate,
-  type PersistedTimerState,
   type UserSettings,
   type UserSettingsUpdate,
   type UUID,
@@ -67,7 +66,6 @@ export const STORAGE_KEYS = {
   characters: `${KEY_PREFIX}characters`,
   logs: `${KEY_PREFIX}hunting_logs`,
   settings: `${KEY_PREFIX}user_settings`,
-  timer: `${KEY_PREFIX}timer`,
   ui: `${KEY_PREFIX}ui`,
 } as const;
 
@@ -106,7 +104,7 @@ function readJson<T>(key: string, fallback: T): T {
     }
     return value as T;
   } catch (cause) {
-    if (key === STORAGE_KEYS.timer || key === STORAGE_KEYS.ui) return fallback;
+    if (key === STORAGE_KEYS.ui) return fallback;
     throw new Error(`기기 데이터를 읽을 수 없습니다 (${key}). 원본을 확인해주세요.`, { cause });
   }
 }
@@ -119,7 +117,7 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
-function writePreference(key: typeof STORAGE_KEYS.timer | typeof STORAGE_KEYS.ui, value: unknown): void {
+function writePreference(key: typeof STORAGE_KEYS.ui, value: unknown): void {
   try {
     writeJson(key, value);
   } catch (err) {
@@ -149,20 +147,21 @@ function assertValidSettings(value: Partial<UserSettings>): void {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('설정 형식 오류');
   const prices = value.world_fragment_prices;
   if (('default_fragment_price' in value && !integer(value.default_fragment_price, 1, Number.MAX_SAFE_INTEGER)) ||
-      ('doping_alert_interval_min' in value && !integer(value.doping_alert_interval_min, 1, 240)) ||
-      ('sound_enabled' in value && typeof value.sound_enabled !== 'boolean') ||
+      (value.monthly_meso_goal != null && !integer(value.monthly_meso_goal, 1, Number.MAX_SAFE_INTEGER)) ||
       ('favorite_grounds' in value && (!Array.isArray(value.favorite_grounds) ||
         !value.favorite_grounds.every(ground => typeof ground === 'string'))) ||
       ('world_fragment_prices' in value && (!prices || typeof prices !== 'object' || Array.isArray(prices) ||
         !Object.values(prices).every(price => integer(price, 1, Number.MAX_SAFE_INTEGER))))) {
-    throw new Error('단가, 알림 주기와 즐겨찾기 설정을 확인해주세요.');
+    throw new Error('단가, 목표와 즐겨찾기 설정을 확인해주세요.');
   }
 }
 
 function normalizeSettings(raw: Partial<UserSettings> | null): UserSettings {
+  // 예전 버전이 남긴 항목(타이머 알림 등)은 옮기지 않는다
   return {
-    ...DEFAULT_SETTINGS,
-    ...(raw ?? {}),
+    user_id: raw?.user_id ?? null,
+    default_fragment_price: raw?.default_fragment_price ?? DEFAULT_SETTINGS.default_fragment_price,
+    monthly_meso_goal: raw?.monthly_meso_goal ?? null,
     world_fragment_prices: { ...(raw?.world_fragment_prices ?? DEFAULT_SETTINGS.world_fragment_prices) },
     favorite_grounds: [...(raw?.favorite_grounds ?? DEFAULT_SETTINGS.favorite_grounds)],
   };
@@ -337,7 +336,7 @@ export const guestData = {
   },
 };
 
-/** 복구 전 원문과 변경 내역을 먼저 보여준다. 백업에는 인증 정보와 타이머를 포함하지 않는다. */
+/** 복구 전 원문과 변경 내역을 먼저 보여준다. 백업에는 인증 정보를 포함하지 않는다. */
 export function prepareGuestRecovery() {
   const snapshot = guestData.snapshot();
   const changes: { key: GuestKey; replacement: unknown[] | null; description: string }[] = [];
@@ -398,18 +397,5 @@ export const localPrefs = {
   /** 기존 값과 병합해 저장 (한 항목만 바꿔도 다른 항목이 지워지지 않도록) */
   setUi(patch: Partial<UiPrefs>): void {
     writePreference(STORAGE_KEYS.ui, { ...localPrefs.getUi(), ...patch });
-  },
-  getTimer(): PersistedTimerState | null {
-    return readJson<PersistedTimerState | null>(STORAGE_KEYS.timer, null);
-  },
-  setTimer(state: PersistedTimerState): void {
-    writePreference(STORAGE_KEYS.timer, state);
-  },
-  clearTimer(): void {
-    try {
-      localStorage.removeItem(STORAGE_KEYS.timer);
-    } catch {
-      /* noop */
-    }
   },
 };

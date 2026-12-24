@@ -34,7 +34,6 @@ describe('영속 데이터 보호', () => {
   it('저장소 접근 차단 시 게스트 상태 확인과 기기 설정은 안전하게 폴백', async () => {
     localStorage.getItem = () => { throw new DOMException('blocked', 'SecurityError'); };
     expect(guestData.count().unavailable).toBe(true);
-    expect(localPrefs.getTimer()).toBeNull();
     expect(localPrefs.getUi()).toEqual({ selectedCharacterId: null });
     await expect(localRepository.getLogs()).rejects.toThrow('읽을 수 없습니다');
   });
@@ -52,17 +51,13 @@ describe('영속 데이터 보호', () => {
     expect(await localRepository.getCharacters()).toEqual([saved]);
   });
 
-  it('저장 실패는 전파하고 UI와 타이머는 계속 동작', async () => {
+  it('저장 실패는 전파하고 UI 설정은 계속 동작', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     localStorage.setItem = () => { throw new DOMException('quota', 'QuotaExceededError'); };
     await expect(localRepository.createLog(log)).rejects.toThrow('저장');
     await expect(localRepository.upsertCharacter(character)).rejects.toThrow('저장');
-    await expect(localRepository.updateSettings({ sound_enabled: false })).rejects.toThrow('저장');
+    await expect(localRepository.updateSettings({ default_fragment_price: 1 })).rejects.toThrow('저장');
     expect(() => localPrefs.setUi({ selectedCharacterId: 'test' })).not.toThrow();
-    expect(() => localPrefs.setTimer({
-      sessionId: null, status: 'idle', targetMs: 60000, accumulatedMs: 0, startedAt: null,
-      sessionStartedAt: null, lastAlertStep: 0, endedManually: false,
-    })).not.toThrow();
     warn.mockRestore();
   });
 
@@ -82,7 +77,7 @@ describe('영속 데이터 보호', () => {
     const row = await localRepository.createLog(log);
     const raw = JSON.stringify([row, { ...row, id: 'legacy', duration_minutes: 1500 }, null, row]);
     localStorage.setItem(STORAGE_KEYS.logs, raw);
-    localStorage.setItem(STORAGE_KEYS.settings, '{"doping_alert_interval_min":0}');
+    localStorage.setItem(STORAGE_KEYS.settings, '{"default_fragment_price":0}');
     localStorage.setItem('sb-auth-token', 'secret');
     const plan = prepareGuestRecovery();
     expect(JSON.parse(plan.backup)[STORAGE_KEYS.logs]).toBe(raw);
@@ -152,6 +147,46 @@ describe('영속 데이터 보호', () => {
     }
     expect(db.from).not.toHaveBeenCalled();
     expect(await localRepository.getLogs()).toEqual([original]);
+  });
+});
+
+describe('이번 달 목표 저장', () => {
+  beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()); });
+
+  function fakeDb(error: { code: string; message: string } | null = null) {
+    const upsert = vi.fn((row: Record<string, unknown>) => ({
+      select: () => ({ single: async () => (error ? { data: null, error } : { data: row, error: null }) }),
+    }));
+    return { upsert, repo: new SupabaseRepository({ from: () => ({ upsert }) } as unknown as SupabaseClient, 'user') };
+  }
+
+  it('기기 저장소는 목표를 저장하고 지울 수 있으며 잘못된 값은 거부', async () => {
+    expect((await localRepository.getSettings()).monthly_meso_goal).toBeNull();
+    expect((await localRepository.updateSettings({ monthly_meso_goal: 500 })).monthly_meso_goal).toBe(500);
+    await expect(localRepository.updateSettings({ monthly_meso_goal: 0 })).rejects.toThrow();
+    expect((await localRepository.updateSettings({ monthly_meso_goal: null })).monthly_meso_goal).toBeNull();
+  });
+
+  it('클라우드는 바꾼 항목만 보내 목표 칸이 없는 DB에서도 다른 설정을 저장', async () => {
+    const { upsert, repo } = fakeDb();
+    await repo.updateSettings({ default_fragment_price: 7 });
+    expect(upsert.mock.calls[0][0]).toEqual({ user_id: 'user', default_fragment_price: 7 });
+  });
+
+  it('목표 칸이 없는 DB에서는 SQL 적용을 안내', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { repo } = fakeDb({ code: 'PGRST204', message: 'column not found' });
+    await expect(repo.updateSettings({ monthly_meso_goal: 5 })).rejects.toThrow('supabase/migrations');
+  });
+
+  it('예전 타이머 설정이 남은 기기 설정도 읽고 가져오기에는 현재 항목만 전송', async () => {
+    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify({ default_fragment_price: 7, doping_alert_interval_min: 30, sound_enabled: true }));
+    const { upsert, repo } = fakeDb();
+    vi.spyOn(repo, 'hasSettingsRow').mockResolvedValue(false);
+    await importGuestData(localRepository, repo);
+    expect(Object.keys(upsert.mock.calls[0][0]).sort()).toEqual([
+      'default_fragment_price', 'favorite_grounds', 'user_id', 'world_fragment_prices',
+    ]);
   });
 });
 
