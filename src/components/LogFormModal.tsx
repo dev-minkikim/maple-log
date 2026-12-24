@@ -1,5 +1,5 @@
 import { Coins, Gem, NotebookPen, Sparkles } from 'lucide-react';
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMapleLog } from '../context/MapleLogContext';
 import type { HuntDiff } from '../utils/huntScreenOcr';
 import type { HuntingLogInsert, LogFormState } from '../types/maple';
@@ -135,6 +135,20 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
   const [ocrValues, setOcrValues] = useState<Partial<Pick<FormState, AutoField>>>({});
   const [analyzing, setAnalyzing] = useState(false);
   const form = { ...baseForm, ...ocrValues };
+
+  const [initialForm] = useState(baseForm);
+  const usedScreenshot = useRef(false);
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  const onAnalyzingChange = useCallback((running: boolean) => {
+    if (running) usedScreenshot.current = true;
+    setAnalyzing(running);
+  }, []);
+  /** 배경 클릭·ESC·X: 작성한 내용이 있으면 닫기 전에 확인한다 */
+  const requestClose = () => {
+    const edited = (Object.keys(baseForm) as (keyof FormState)[]).some((key) => baseForm[key] !== initialForm[key]);
+    if (edited || usedScreenshot.current) setConfirmingClose(true);
+    else closeLogForm(request.key);
+  };
   const autoFilled = new Set(Object.keys(ocrValues));
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -260,11 +274,21 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
     <Modal
       open
       locked={saving}
-      onClose={() => closeLogForm(request.key)}
+      onClose={requestClose}
       title={editing ? '재획 기록 수정' : '재획 기록 추가'}
       icon={<NotebookPen className="size-5 text-maple-orange" aria-hidden />}
       maxWidth="sm:max-w-2xl"
-      footer={
+      footer={confirmingClose && !saving ? (
+        <>
+          <p role="alert" className="mr-auto text-sm text-amber-200">작성 중인 내용이 사라져요. 닫을까요?</p>
+          <button type="button" className="btn-danger shrink-0 whitespace-nowrap" onClick={() => closeLogForm(request.key)}>
+            버리고 닫기
+          </button>
+          <button type="button" className="btn-primary shrink-0 whitespace-nowrap" autoFocus onClick={() => setConfirmingClose(false)}>
+            계속 작성
+          </button>
+        </>
+      ) : (
         <>
           <button type="button" className="btn-ghost" disabled={saving} onClick={() => closeLogForm(request.key)}>
             취소
@@ -273,10 +297,10 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
             {analyzing ? '분석 중' : editing ? '수정 저장' : '기록 저장'}
           </button>
         </>
-      }
+      )}
     >
       <form id="log-form" onSubmit={onSubmit} noValidate className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-6">
-        {!editing && <HuntScreenshotPanel onExtracted={onOcrExtracted} onRunningChange={setAnalyzing} />}
+        {!editing && <HuntScreenshotPanel onExtracted={onOcrExtracted} onRunningChange={onAnalyzingChange} />}
 
         <Field label="캐릭터" htmlFor="lf-character" className="col-span-2 sm:col-span-3">
           <select
