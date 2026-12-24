@@ -1,16 +1,19 @@
 /**
  * Vercel Serverless Function: GET /api/nexon/character?name={닉네임}
  *
+ * - 로그인 필수: Authorization: Bearer <Supabase access_token> (넥슨 키 한도를 외부에서 소진하지 못하도록)
  * - NEXON_OPEN_API_KEY 미설정 → 개발용 Mock 캐릭터 반환 (isMock: true)
  * - 설정 → 넥슨 Open API 호출
  *     1) /maplestory/v1/id               → ocid
  *     2) /maplestory/v1/character/basic  ┐ 병렬
  *        /maplestory/v1/character/stat   ┘ (final_stat 의 "전투력", 실패 시 0)
- * - 에러: 400(닉네임 누락/존재하지 않는 캐릭터) · 429(호출 한도 초과) · 502(키 오류·점검 등 넥슨 API 응답 오류)
+ * - 에러: 400(닉네임 누락/존재하지 않는 캐릭터) · 401(로그인 필요) · 503(Supabase 설정 누락) · 429(호출 한도 초과) · 502(키 오류·점검 등 넥슨 API 응답 오류)
  *
  * Vercel Node.js 런타임의 Web 표준 핸들러 시그니처(`export function GET(request: Request)`)를 사용하므로
  * 별도 의존성(@vercel/node)이 필요 없다. 클라이언트 번들과 섞이지 않도록 src/ 를 import 하지 않는다.
  */
+
+import { ProxyError, verifyUser } from '../_auth.js';
 
 const NEXON_BASE = 'https://open.api.nexon.com/maplestory/v1';
 const MOCK_OCID_PREFIX = 'mock-';
@@ -26,27 +29,16 @@ interface CharacterPayload {
   isMock: boolean;
 }
 
-type ErrorCode = 'BAD_REQUEST' | 'NOT_FOUND' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
-
-class ProxyError extends Error {
-  readonly status: 400 | 429 | 502;
-  readonly code: ErrorCode;
-  constructor(status: 400 | 429 | 502, code: ErrorCode, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-function json(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
+/** 로그인 사용자용 응답이므로 공용(CDN) 캐시에 남기지 않는다 */
+function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', ...extraHeaders },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 }
 
 function errorResponse(err: ProxyError): Response {
-  return json({ error: err.code, message: err.message }, err.status, { 'cache-control': 'no-store' });
+  return json({ error: err.code, message: err.message }, err.status);
 }
 
 /* ------------------------------------------------------------------ */
@@ -185,15 +177,10 @@ export async function GET(request: Request): Promise<Response> {
     return errorResponse(new ProxyError(400, 'BAD_REQUEST', '닉네임(name)을 입력해주세요.'));
   }
 
-  const apiKey = process.env.NEXON_OPEN_API_KEY;
-  if (!apiKey) {
-    return json(mockCharacter(name), 200, { 'cache-control': 'no-store' });
-  }
-
   try {
-    const payload = await fetchFromNexon(name, apiKey);
-    // 넥슨 데이터는 수 분 단위로 갱신되므로 짧게 CDN 캐시
-    return json(payload, 200, { 'cache-control': 's-maxage=300, stale-while-revalidate=600' });
+    await verifyUser(request);
+    const apiKey = process.env.NEXON_OPEN_API_KEY;
+    return json(apiKey ? await fetchFromNexon(name, apiKey) : mockCharacter(name));
   } catch (err) {
     if (err instanceof ProxyError) return errorResponse(err);
     return errorResponse(new ProxyError(502, 'UPSTREAM_ERROR', '넥슨 API 처리 중 알 수 없는 오류가 발생했습니다.'));

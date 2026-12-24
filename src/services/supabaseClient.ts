@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL?.trim();
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
 
-/** 환경변수가 없으면 null → 앱은 게스트 모드(localStorage)로만 동작 */
+/** 환경변수가 없으면 null → 로그인할 수 없으므로 앱 대신 설정 안내 화면을 보여준다 */
 export const supabase: SupabaseClient | null =
   url && key
     ? createClient(url, key, {

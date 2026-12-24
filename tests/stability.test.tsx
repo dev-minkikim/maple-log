@@ -327,3 +327,45 @@ it('시간순 정렬, 수동 교환 시 재전송 없음, AI 전환은 동의해
   await click('AI 정밀');
   expect(read.mock.calls.map(call => call[1])).toEqual(['local','local','vision','vision']);
 });
+
+const closers: [string, () => void][] = [
+  ['배경 클릭', () => document.querySelector<HTMLElement>('[role=dialog]')!.previousElementSibling!.dispatchEvent(new MouseEvent('click', { bubbles: true }))],
+  ['ESC', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
+  ['X 버튼', () => document.querySelector<HTMLButtonElement>('[aria-label="닫기"]')!.click()],
+];
+
+it.each(closers)('%s: 작성한 내용이 있으면 확인 후에만 닫힘', async (_name, close) => {
+  await render();
+  await act(async () => context.openLogForm());
+  await act(async () => close());
+  expect(context.logForm).toBeNull();
+
+  await act(async () => context.openLogForm());
+  await fill('lf-memo', '작성 중');
+  await act(async () => close());
+  expect(context.logForm).not.toBeNull();
+  await click('계속 작성');
+  expect(input('lf-memo').value).toBe('작성 중');
+  await act(async () => close());
+  await click('버리고 닫기');
+  expect(context.logForm).toBeNull();
+});
+
+it('스샷만 올린 상태에서도 닫기 전에 확인', async () => {
+  vi.mocked(readScreenSnapshot).mockResolvedValue(snap(0));
+  await render();
+  await act(async () => context.openLogForm());
+  await upload(['image.jpg']);
+  await act(async () => closers[0][1]());
+  expect(button('버리고 닫기')).toBeTruthy();
+  expect(context.logForm).not.toBeNull();
+});
+
+it('기록 창을 열면 저장·안내 알림만 정리하고 나머지 알림은 유지', async () => {
+  await render();
+  await act(async () => {
+    for (const kind of ['success', 'info', 'doping', 'complete', 'error'] as const) context.pushToast({ kind, title: kind });
+  });
+  await act(async () => context.openLogForm());
+  expect(context.toasts.map(t => t.kind)).toEqual(['doping', 'complete', 'error']);
+});

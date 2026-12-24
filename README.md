@@ -13,11 +13,11 @@ npm test           # Vitest (저장소·이전·프록시·타이머·OCR·React
 ```
 
 - `vite dev`에는 서버리스 함수가 없으므로 캐릭터 검색은 자동으로 **Mock 캐릭터**로 폴백되고 UI에 `Mock` 배지가 표시됩니다. 정보 갱신에서는 같은 OCID의 Mock만 로컬 폴백을 허용합니다. 실제 캐릭터 갱신에 실패하면 기존 정보를 유지합니다. 이 로컬 폴백은 개발 서버 전용이며, 배포 빌드에서는 프록시 장애 시 오류를 안내하고 캐릭터를 등록하지 않습니다.
-- 실제 프록시까지 로컬에서 돌리려면 `vercel dev`를 사용하세요 (`NEXON_OPEN_API_KEY` 미설정 시 프록시도 Mock 반환).
+- 실제 프록시까지 로컬에서 돌리려면 `vercel dev`를 사용하세요 (로그인 필요, `NEXON_OPEN_API_KEY` 미설정 시 프록시도 Mock 반환).
 
 ## Phase 2: Supabase 연동 (로그인 · 클라우드 동기화)
 
-`.env.local`에 Supabase 값이 없으면 지금처럼 **게스트 모드(localStorage)** 로만 동작합니다. 값을 넣으면 헤더에 로그인 버튼이 생기고, 로그인 시 데이터가 Supabase에 저장됩니다.
+**로그인해야 앱을 쓸 수 있습니다.** 로그인 전에는 로그인 화면만 보이고, 데이터는 Supabase에 저장됩니다. `.env.local`에 Supabase 값이 없으면 앱 대신 설정 안내 화면이 나옵니다.
 
 1. [supabase.com](https://supabase.com)에서 프로젝트 생성
 2. **SQL Editor**에서 `supabase/migrations/`의 SQL 파일을 날짜 순서대로 실행하세요.
@@ -42,8 +42,10 @@ npm test           # Vitest (저장소·이전·프록시·타이머·OCR·React
 > Supabase 기본 메일 발송은 시간당 발송량 제한이 낮습니다. 실사용 시 Authentication → SMTP Settings에서 자체 SMTP 연결을 권장합니다.
 
 **동작 방식**
-- 로그인 시 `SupabaseRepository`, 비로그인 시 `LocalStorageRepository` (`src/main.tsx`의 `DataProvider`)
-- 로그인 후 이 기기에 게스트 기록이 있으면 "계정으로 가져오기" 배너 표시 → 캐릭터 id를 새 id로 매핑해 이전하고, 성공하면 게스트 데이터 삭제
+- `AuthGate`가 로그인한 사용자에게만 앱을 보여주고, `src/main.tsx`의 `DataProvider`가 `SupabaseRepository`를 연결
+- 캐릭터 검색 프록시(`/api/nexon/character`)도 로그인 토큰을 확인하므로 로그인 없이 넥슨 키 한도를 쓸 수 없음
+- 가입은 기본적으로 누구나 가능. 혼자 쓰려면 Supabase의 Authentication 설정에서 새 사용자 가입을 끔
+- 로그인 후 이 기기에 예전 게스트 기록이 있으면 "계정으로 가져오기" 배너 표시 → 캐릭터 id를 새 id로 매핑해 이전하고, 성공하면 게스트 데이터 삭제
 - 1,000건이 넘는 기록도 페이지 단위로 모두 불러옴 (PostgREST max-rows 대응)
 - 게스트 이전 결과에는 새로 저장한 기록 수와 중복으로 건너뛴 수가 표시됩니다.
 - 타이머 상태는 기기별로 유지합니다. 완료 알림으로 기록을 열면 완료 당시의 시간과 버튼을 누를 때 선택된 캐릭터를 사용합니다. 현재 목록에 없으면 미지정으로 열립니다. 이미 작성 중인 창이 있으면 기존 입력을 유지하고 알림을 표시합니다.
@@ -76,7 +78,7 @@ npm test           # Vitest (저장소·이전·프록시·타이머·OCR·React
   - Gemini 무료 등급은 입력 데이터가 Google 서비스 개선에 쓰일 수 있습니다
   - 키가 없거나 `vite dev`(서버리스 함수 없음)에서는 안내와 함께 로컬 인식으로 자동 폴백
 - 인식 기준 스샷: `tests/fixtures/hunt-screens/` (`Maple_*.jpg` + 정답 `*.expected.json`)
-- `api/` 안의 모든 `.ts`는 Vercel 함수로 배포되므로 테스트 파일은 `tests/api/`에 둡니다.
+- `api/` 안의 `.ts`는 `_`로 시작하는 파일(`api/_auth.ts`)을 빼고 모두 Vercel 함수로 배포되므로 테스트 파일은 `tests/api/`에 둡니다.
 
 ## 배포 (Vercel)
 
@@ -88,14 +90,16 @@ npm test           # Vitest (저장소·이전·프록시·타이머·OCR·React
 | 경로 | 역할 |
 | --- | --- |
 | `src/types/maple.ts` | `characters` / `hunting_logs` / `user_settings` 스키마와 1:1 대응 (snake_case 그대로) |
-| `src/services/storage.ts` | `MapleLogRepository` 인터페이스 + `LocalStorageRepository`(게스트) |
-| `src/services/supabaseRepository.ts` | Supabase 구현체 (로그인 시) |
+| `src/services/storage.ts` | `MapleLogRepository` 인터페이스 + `LocalStorageRepository`(로그인 필수 이전의 기기 기록 읽기·이전용) |
+| `src/services/supabaseRepository.ts` | Supabase 구현체 |
 | `src/services/migration.ts` | 게스트 → 계정 데이터 이전 |
+| `src/components/AuthGate.tsx` | 로그인 전 앱 차단, 로그인·설정 안내 화면 |
 | `src/context/AuthContext.tsx` | Supabase Auth 세션 (OAuth · 이메일 매직 링크) |
 | `supabase/migrations/*.sql` | 스키마 + RLS |
 | `src/context/MapleLogContext.tsx` | 전역 상태 (Context + `useMapleLog` / `useFilteredLogs` 훅) |
 | `src/hooks/useJaehoekTimer.ts` | `Date.now()` 기반 상태 머신 타이머, localStorage 영속화, 도핑 회차(`lastAlertStep`) 관리 |
-| `api/nexon/character.ts` | 넥슨 Open API 프록시 (400 / 429 / 502 규격) |
+| `api/_auth.ts` | 프록시 공통 로그인 확인 (함수로 배포되지 않음) |
+| `api/nexon/character.ts` | 넥슨 Open API 프록시 (400 / 401 / 429 / 502 / 503 규격) |
 | `api/ocr/snapshot.ts` | 게임 스샷 Gemini 프록시 (400 / 401 / 429 / 502 / 503 규격) |
 | `src/utils/huntScreenOcr.ts` | 스샷 한 장 → 메소·조각·경험치·레벨·시각, 시작·끝 차이 계산, AI 호출/폴백 |
 | `src/utils/mapleHudFont.ts` | 경험치 바·조각 창 고정 픽셀 폰트 견본 비교 |

@@ -253,6 +253,8 @@ export function MapleLogProvider({
     }
     const key = generateId();
     activeFormKey.current = key;
+    // 지난 저장·안내 알림이 새 기록 창을 가리지 않도록 정리한다. 도핑·완료·오류 알림은 남긴다.
+    setToasts((prev) => prev.filter((t) => t.kind !== 'success' && t.kind !== 'info'));
     setLogForm({ ...req, key });
   }, [pushToast]);
   const closeLogForm = useCallback((key: string) => {

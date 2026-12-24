@@ -1,5 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchCharacter, createMockCharacter } from './nexonApi';
+
+const getSession = vi.hoisted(() => vi.fn());
+vi.mock('./supabaseClient', () => ({ supabase: { auth: { getSession } } }));
+beforeEach(() => getSession.mockResolvedValue({ data: { session: { access_token: 'token-1' } } }));
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -58,5 +62,20 @@ describe('캐릭터 갱신', () => {
     const result = { ...createMockCharacter('테스트'), ocid: 'real', isMock: false };
     vi.stubGlobal('fetch', () => Response.json(result));
     expect(await fetchCharacter('테스트', undefined, 'real')).toEqual(result);
+  });
+});
+
+describe('로그인 토큰', () => {
+  it('프록시에 로그인 토큰을 함께 보낸다', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json(createMockCharacter('테스트')));
+    vi.stubGlobal('fetch', fetchMock);
+    await fetchCharacter('테스트');
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('authorization')).toBe('Bearer token-1');
+  });
+
+  it('401 은 Mock 으로 대체하지 않고 다시 로그인하도록 안내한다', async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ error: 'UNAUTHORIZED', message: '로그인이 만료되었거나 유효하지 않습니다.' }, { status: 401 }));
+    await expect(fetchCharacter('테스트')).rejects.toThrow('로그인이 만료');
   });
 });
