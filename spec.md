@@ -9,6 +9,7 @@
 - **동작 전략:**
   - **Phase 1 (MVP):** 로그인 없이 `localStorage`에 저장되는 게스트 모드 + 넥슨 API 키 미설정 시 Mock 캐릭터 폴백 지원
   - **Phase 2 (확장):** Supabase 연동(소셜 로그인·클라우드 동기화), Vercel 배포 및 실제 넥슨 Open API 키 연동
+  - **로그인 필수:** Phase 2부터 로그인한 사용자만 앱을 사용한다. 로그인 전에는 로그인 화면만 보이고 캐릭터 검색 프록시도 로그인 토큰을 확인한다. Supabase 설정이 없으면 설정 안내를 표시한다.
 
 ---
 
@@ -24,6 +25,7 @@
 ## 3. 핵심 기능 명세
 
 ### 게스트 저장 및 이전
+- 게스트 모드로 새 기록을 만들 수는 없다. 로그인 필수 이전에 기기에 저장된 기록은 지우지 않고 로그인 후 계정으로 가져온다.
 - 저장소의 손상된 원본은 자동 삭제하지 않는다. 오류 카드에서 다시 확인하거나 게스트 기록·캐릭터·설정 원문을 JSON으로 내려받고 확인 후 복구한다. 정상 행은 보존하고 중복·오류 행은 제외한다. 파싱할 수 없는 목록과 비정상 설정은 해당 항목 전체의 초기화를 안내한다. 백업 후 데이터가 바뀌면 복구를 중단한다.
 - 로그인 중에는 오류 카드를 닫고 클라우드를 계속 사용할 수 있다. 가져오기는 정상 데이터만 가능하며, 재시도 시 원본 ID 기준 중복을 제외하고 새로 삽입된 기록과 건너뛴 기록을 구분해 안내한다.
 
@@ -173,6 +175,7 @@ CREATE INDEX idx_hunting_logs_user_date ON hunting_logs(user_id, hunted_at DESC)
 maple-log/
 ├── spec.md
 ├── api/
+│   ├── _auth.ts                # 프록시 공통 로그인 확인 (함수로 배포되지 않음)
 │   ├── nexon/
 │   │   └── character.ts        # Vercel Serverless API 프록시
 │   └── ocr/
@@ -195,6 +198,8 @@ maple-log/
     ├── hooks/
     │   └── useJaehoekTimer.ts  # Date.now() 기반 정밀 타이머 훅 (상태 영속화 포함)
     └── components/
+        ├── AuthGate.tsx        # 로그인 전 앱 차단
+        ├── LoginScreen.tsx     # 로그인 화면, Supabase 설정 안내
         ├── CharacterHeader.tsx # 캐릭터 검색 및 프로필 카드
         ├── TimerPanel.tsx      # 재획 타이머 & 도핑 알림 컨트롤
         ├── LogFormModal.tsx    # 재획 기록 입력 모달

@@ -14,6 +14,8 @@
  * - 클라이언트 번들과 섞이지 않도록 src/ 를 import 하지 않는다.
  */
 
+import { ProxyError, verifyUser } from '../_auth.js';
+
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 /** Vercel 요청 본문 4.5MB 제한에서 JSON 래핑 여유분을 뺀 Base64 길이 상한 (클라이언트와 같은 값) */
@@ -27,18 +29,6 @@ export interface SnapshotOcrPayload {
   expPercent: number | null;
   level: number | null;
   rawText: string;
-}
-
-type ErrorCode = 'BAD_REQUEST' | 'UNAUTHORIZED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR' | 'NOT_CONFIGURED';
-
-class ProxyError extends Error {
-  readonly status: 400 | 401 | 429 | 502 | 503;
-  readonly code: ErrorCode;
-  constructor(status: 400 | 401 | 429 | 502 | 503, code: ErrorCode, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
 }
 
 function json(body: unknown, status = 200): Response {
@@ -55,7 +45,7 @@ function errorResponse(err: ProxyError): Response {
 }
 
 /* ------------------------------------------------------------------ */
-/* 인증: Supabase access token 검증                                     */
+/* 사용자별 호출 한도                                                   */
 /* ------------------------------------------------------------------ */
 
 // 서버리스 인스턴스 단위 제한. 여러 인스턴스 사이의 합산 한도는 별도 저장소가 필요하다.
@@ -79,42 +69,6 @@ function checkQuota(userId: string) {
     throw new ProxyError(429, 'RATE_LIMITED', 'AI 분석 호출 한도를 초과했습니다. 잠시 후 다시 시도해주세요.');
   }
   entry.count++;
-}
-
-async function verifyUser(request: Request): Promise<string> {
-  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim().replace(/\/+$/, '');
-  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY)?.trim();
-  if (!supabaseUrl || !anonKey) {
-    throw new ProxyError(503, 'NOT_CONFIGURED', 'Supabase 설정이 없어 로그인 사용자를 확인할 수 없습니다.');
-  }
-
-  const token = /^Bearer\s+(.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1]?.trim();
-  if (!token) throw new ProxyError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
-
-  let res: Response;
-  try {
-    res = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      signal: AbortSignal.timeout(5000),
-      headers: { apikey: anonKey, authorization: `Bearer ${token}`, accept: 'application/json' },
-    });
-  } catch {
-    throw new ProxyError(502, 'UPSTREAM_ERROR', '로그인 확인 서버에 연결할 수 없습니다.');
-  }
-  if (res.status === 401 || res.status === 403) {
-    throw new ProxyError(401, 'UNAUTHORIZED', '로그인이 만료되었거나 유효하지 않습니다.');
-  }
-  if (!res.ok) throw new ProxyError(502, 'UPSTREAM_ERROR', `로그인 확인 서버 오류 (${res.status})`);
-
-  let user: { id?: unknown } | null = null;
-  try {
-    user = (await res.json()) as { id?: unknown };
-  } catch {
-    /* 아래에서 처리 */
-  }
-  if (!user || typeof user.id !== 'string' || !user.id.trim()) {
-    throw new ProxyError(401, 'UNAUTHORIZED', '로그인이 만료되었거나 유효하지 않습니다.');
-  }
-  return user.id;
 }
 
 /* ------------------------------------------------------------------ */

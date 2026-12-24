@@ -1,3 +1,4 @@
+import { supabase } from './supabaseClient';
 import { MOCK_OCID_PREFIX, type NexonCharacterResponse, type NexonErrorResponse } from '../types/maple';
 
 const ENDPOINT = '/api/nexon/character';
@@ -57,9 +58,9 @@ function isCharacterResponse(value: unknown): value is NexonCharacterResponse {
 }
 
 /**
- * 캐릭터 조회.
+ * 캐릭터 조회. 프록시가 로그인을 확인하므로 최신 access token 을 함께 보낸다.
  * - 프록시 정상 응답 → 그대로 반환 (키 미설정 시 프록시가 isMock: true 반환)
- * - 400 / 429 / 502 → NexonApiError (사용자에게 노출할 오류)
+ * - 400 / 401 / 429 / 502 / 503 → NexonApiError (사용자에게 노출할 오류)
  * - 404 / 네트워크 오류 / JSON 아닌 응답(로컬 vite dev 의 SPA 폴백 등) → 개발 서버에서만 최초 검색 또는 동일 Mock 갱신에 폴백, 배포 빌드는 502
  */
 export async function fetchCharacter(name: string, signal?: AbortSignal, expectedOcid?: string): Promise<NexonCharacterResponse> {
@@ -85,8 +86,9 @@ export async function fetchCharacter(name: string, signal?: AbortSignal, expecte
 
   let res: Response;
   try {
+    const token = (await supabase?.auth.getSession())?.data.session?.access_token;
     res = await fetch(`${ENDPOINT}?name=${encodeURIComponent(trimmed)}`, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       signal,
     });
   } catch (err) {

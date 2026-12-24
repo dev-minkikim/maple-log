@@ -1,14 +1,12 @@
-import { Cloud, HardDrive, Loader2, LogIn, LogOut } from 'lucide-react';
+import { Cloud, Loader2, LogOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useMapleLog } from '../context/MapleLogContext';
-import AuthModal from './AuthModal';
 
-/** 헤더 우측: 저장 위치 표시 + 로그인 / 계정 메뉴 */
+/** 헤더 우측: 계정 메뉴 */
 export default function AccountMenu() {
-  const { configured, user, authError, clearAuthError, signOut } = useAuth();
+  const { user, authError, clearAuthError, signOut } = useAuth();
   const { pushToast } = useMapleLog();
-  const [loginOpen, setLoginOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -44,31 +42,7 @@ export default function AccountMenu() {
     }
   };
 
-  const guestBadge = (
-    <span
-      className="hidden items-center gap-1 rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 sm:inline-flex"
-      title="기록이 이 브라우저(localStorage)에만 저장됩니다."
-    >
-      <HardDrive className="size-3" aria-hidden />
-      게스트 모드 · 이 기기에 저장
-    </span>
-  );
-
-  if (!configured) return guestBadge;
-
-  if (!user) {
-    return (
-      <>
-        {guestBadge}
-        <button type="button" className="btn-ghost" onClick={() => setLoginOpen(true)}>
-          <LogIn className="size-4" aria-hidden />
-          <span className="hidden sm:inline">로그인</span>
-          <span className="sr-only sm:hidden">로그인</span>
-        </button>
-        {loginOpen && <AuthModal onClose={() => setLoginOpen(false)} />}
-      </>
-    );
-  }
+  if (!user) return null;
 
   const label = user.email ?? (user.user_metadata?.name as string | undefined) ?? '내 계정';
   const avatar = user.user_metadata?.avatar_url as string | undefined;

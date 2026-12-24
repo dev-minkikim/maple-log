@@ -1,8 +1,7 @@
-import { CheckCircle2, CloudUpload, Loader2, LogIn, Mail } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { CheckCircle2, CloudUpload, Loader2, Mail, Settings } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { enabledOAuthProviders, OAUTH_PROVIDER_LABEL, type OAuthProviderId } from '../services/supabaseClient';
-import Modal from './Modal';
 
 const PROVIDER_STYLE: Partial<Record<OAuthProviderId, string>> = {
   google: 'bg-white text-slate-900 hover:bg-slate-100',
@@ -13,12 +12,58 @@ const PROVIDER_STYLE: Partial<Record<OAuthProviderId, string>> = {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function AuthModal({ onClose }: { onClose: () => void }) {
-  const { signInWithProvider, signInWithEmail } = useAuth();
+function LoginLayout({ children }: { children: ReactNode }) {
+  return (
+    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center">
+          <img src="/favicon.svg" alt="" className="size-16" />
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-50">
+              Maple<span className="text-maple-orange">Log</span>
+            </h1>
+            <p className="mt-1 text-sm text-slate-400">재획 타이머 · 실질 수익 기록</p>
+          </div>
+        </div>
+        <section className="card p-5 sm:p-6" aria-label="로그인">
+          {children}
+        </section>
+        <p className="mt-6 text-center text-[11px] text-slate-600">MapleLog은 넥슨과 무관한 팬메이드 도구입니다</p>
+      </div>
+    </main>
+  );
+}
+
+/** Supabase 환경변수가 없어 로그인할 수 없을 때의 안내 */
+export function LoginSetupNotice() {
+  return (
+    <LoginLayout>
+      <div role="alert" className="flex gap-3 text-sm text-slate-200">
+        <Settings className="mt-0.5 size-5 shrink-0 text-maple-orange" aria-hidden />
+        <div>
+          <p className="font-semibold">로그인 설정이 필요해요</p>
+          <p className="mt-1 text-xs leading-relaxed break-words text-slate-400">
+            환경변수 VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 넣고 앱을 다시 실행하거나 배포해주세요.
+          </p>
+        </div>
+      </div>
+    </LoginLayout>
+  );
+}
+
+export default function LoginScreen() {
+  const { authError, clearAuthError, signInWithProvider, signInWithEmail } = useAuth();
   const [email, setEmail] = useState('');
   const [pending, setPending] = useState<OAuthProviderId | 'email' | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // OAuth·메일 링크에서 돌아온 오류를 이 화면에 표시
+  useEffect(() => {
+    if (!authError) return;
+    setError(authError);
+    clearAuthError();
+  }, [authError, clearAuthError]);
 
   const onProvider = async (provider: OAuthProviderId) => {
     setError(null);
@@ -50,13 +95,12 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal open onClose={onClose} title="로그인" icon={<LogIn className="size-5 text-maple-orange" aria-hidden />} maxWidth="sm:max-w-md">
+    <LoginLayout>
       <div className="space-y-5">
         <div className="flex gap-3 rounded-xl border border-maple-erda/30 bg-maple-erda/10 p-3 text-xs leading-relaxed text-purple-100">
           <CloudUpload className="mt-0.5 size-4 shrink-0 text-maple-erda" aria-hidden />
           <p>
-            로그인하면 기록이 클라우드에 저장돼 PC·모바일 어디서나 이어서 볼 수 있어요. 이 기기의 게스트 기록은 로그인 후
-            계정으로 가져올 수 있습니다.
+            로그인하면 기록이 계정에 저장돼 PC와 모바일 어디서나 이어서 볼 수 있어요.
           </p>
         </div>
 
@@ -118,9 +162,8 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
           </form>
         )}
 
-        {error && <p className="text-xs text-rose-400">{error}</p>}
-        <p className="text-center text-[11px] text-slate-500">로그인하지 않아도 게스트 모드로 계속 이용할 수 있어요.</p>
+        {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}
       </div>
-    </Modal>
+    </LoginLayout>
   );
 }
