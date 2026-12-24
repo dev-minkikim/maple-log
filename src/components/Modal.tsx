@@ -42,25 +42,25 @@ export default function Modal({ open, title, icon, onClose, locked = false, chil
   // body 로 포털: 조상에 backdrop-filter/transform 이 있으면 fixed 가 그 조상 기준으로 잘리기 때문
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={locked ? undefined : onClose} aria-hidden />
+      <div className="absolute inset-0 bg-slate-900/45 backdrop-blur-sm" onClick={locked ? undefined : onClose} aria-hidden />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`animate-modal-in relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl border border-slate-700/70 bg-maple-card shadow-2xl outline-none sm:rounded-2xl ${maxWidth}`}
+        className={`animate-modal-in relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl border border-slate-200 bg-maple-card shadow-2xl outline-none sm:rounded-2xl ${maxWidth}`}
       >
-        <header className="flex items-center gap-2 border-b border-slate-700/60 px-5 py-4">
+        <header className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
           {icon}
-          <h2 id={titleId} className="flex-1 text-base font-bold text-slate-50">
+          <h2 id={titleId} className="flex-1 text-base font-bold text-slate-900">
             {title}
           </h2>
           <button
             type="button"
             disabled={locked}
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-700/60 hover:text-slate-100"
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
             aria-label="닫기"
           >
             <X className="size-5" />
@@ -68,7 +68,7 @@ export default function Modal({ open, title, icon, onClose, locked = false, chil
         </header>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <footer className="flex items-center justify-end gap-2 border-t border-slate-700/60 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <footer className="flex items-center justify-end gap-2 border-t border-slate-200 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {footer}
           </footer>
         )}

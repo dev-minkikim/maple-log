@@ -67,12 +67,12 @@ function Field({
       {children}
       {/* 좁은 칸에서도 라벨이 꺾이지 않도록 배지는 입력칸 아래 */}
       {autoFilled && !error && (
-        <span className="mt-1 inline-block rounded-full bg-maple-orange/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-200">
+        <span className="mt-1 inline-block rounded-full bg-maple-orange/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">
           자동 입력됨 — 숫자 확인
         </span>
       )}
       {error ? (
-        <p className="mt-1 text-xs text-rose-400">{error}</p>
+        <p className="mt-1 text-xs text-rose-700">{error}</p>
       ) : hint ? (
         <p className="mt-1 text-xs text-slate-500">{hint}</p>
       ) : null}
@@ -288,7 +288,7 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
       maxWidth="sm:max-w-2xl"
       footer={confirmingClose && !saving ? (
         <>
-          <p role="alert" className="mr-auto text-sm text-amber-200">작성 중인 내용이 사라져요. 닫을까요?</p>
+          <p role="alert" className="mr-auto text-sm text-amber-800">작성 중인 내용이 사라져요. 닫을까요?</p>
           <button type="button" className="btn-danger shrink-0 whitespace-nowrap" onClick={() => closeLogForm(request.key)}>
             버리고 닫기
           </button>
@@ -363,8 +363,8 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
                     onClick={() => set('hunting_ground', g)}
                     className={`chip ${
                       active
-                        ? 'border-maple-orange/70 bg-maple-orange/15 text-orange-200'
-                        : 'border-slate-600/60 bg-slate-800/60 text-slate-300 hover:border-slate-500'
+                        ? 'border-maple-orange/70 bg-maple-orange/15 text-orange-700'
+                        : 'border-slate-300 bg-slate-50 text-slate-600 hover:border-slate-400'
                     }`}
                   >
                     {g}
@@ -498,29 +498,29 @@ export default function LogFormModal({ request }: { request: LogFormState }) {
         </Field>
 
         {/* 실시간 수익 미리보기 */}
-        <div className="col-span-2 grid grid-cols-3 gap-2 rounded-xl border border-slate-700/60 bg-slate-900/50 p-3 sm:col-span-6">
+        <div className="col-span-2 grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-6">
           <div>
-            <p className="flex items-center gap-1 text-[11px] text-slate-400">
+            <p className="flex items-center gap-1 text-[11px] text-slate-500">
               <Gem className="size-3 text-maple-erda" aria-hidden />
               조각 환산
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-purple-200">
+            <p className="mt-0.5 text-sm font-semibold text-purple-700">
               {formatMeso(parsed.frags * parsed.unit)}
             </p>
           </div>
           <div>
-            <p className="flex items-center gap-1 text-[11px] text-slate-400">
+            <p className="flex items-center gap-1 text-[11px] text-slate-500">
               <Coins className="size-3 text-maple-orange" aria-hidden />
               총 실질 수익
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-slate-50">{formatMeso(parsed.total)}</p>
+            <p className="mt-0.5 text-sm font-semibold text-slate-900">{formatMeso(parsed.total)}</p>
           </div>
           <div>
-            <p className="flex items-center gap-1 text-[11px] text-slate-400">
-              <Sparkles className="size-3 text-amber-300" aria-hidden />
+            <p className="flex items-center gap-1 text-[11px] text-slate-500">
+              <Sparkles className="size-3 text-amber-600" aria-hidden />
               시간당 수익
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-orange-200">
+            <p className="mt-0.5 text-sm font-semibold text-orange-700">
               {parsed.duration > 0 ? formatMeso(parsed.hourly) : '-'}
             </p>
           </div>

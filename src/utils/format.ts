@@ -131,6 +131,12 @@ export function isSameLocalMonth(input: string | Date, ref: Date = new Date()): 
   return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
 }
 
+/** 결정 판매와 주간 보스가 초기화되는 목요일 0시 */
+export function startOfWeek(at: Date): Date {
+  const sinceThursday = (at.getDay() + 3) % 7;
+  return new Date(at.getFullYear(), at.getMonth(), at.getDate() - sinceThursday);
+}
+
 const dateTimeFmt = new Intl.DateTimeFormat('ko-KR', {
   month: 'numeric',
   day: 'numeric',

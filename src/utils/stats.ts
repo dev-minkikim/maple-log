@@ -1,4 +1,5 @@
-import type { HuntingLog, PeriodFilter } from '../types/maple';
+import type { BossClear, HuntingLog, PeriodFilter } from '../types/maple';
+import { sumShares } from './bosses';
 import { calcFragmentValue, calcHourlyProfit, calcTotalProfit, isSameLocalMonth, toLocalDateKey } from './format';
 
 /** 대시보드 통계 계산. 날짜는 모두 사용자 로컬 시간 기준이다. */
@@ -12,13 +13,13 @@ type Logs = readonly HuntingLog[];
 const sum = <T>(items: readonly T[], pick: (item: T) => number): number => items.reduce((acc, x) => acc + pick(x), 0);
 const minutesOf = (logs: Logs) => sum(logs, (l) => l.duration_minutes);
 
-function groupBy<K>(logs: Logs, keyOf: (log: HuntingLog) => K): Map<K, HuntingLog[]> {
-  const map = new Map<K, HuntingLog[]>();
-  for (const log of logs) {
-    const key = keyOf(log);
+function groupBy<T, K>(items: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
+  const map = new Map<K, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
     const group = map.get(key);
-    if (group) group.push(log);
-    else map.set(key, [log]);
+    if (group) group.push(item);
+    else map.set(key, [item]);
   }
   return map;
 }
@@ -30,15 +31,21 @@ export function monthStart(ref: Date, offset = 0): Date {
   return new Date(ref.getFullYear(), ref.getMonth() + offset, 1);
 }
 
-export function logsInPeriod(logs: Logs, period: PeriodFilter, now: Date): HuntingLog[] {
-  if (period === 'all') return [...logs];
-  const month = monthStart(now, period === 'lastMonth' ? -1 : 0);
-  return logs.filter((l) => isSameLocalMonth(l.hunted_at, month));
+export function isInPeriod(iso: string, period: PeriodFilter, now: Date): boolean {
+  return period === 'all' || isSameLocalMonth(iso, monthStart(now, period === 'lastMonth' ? -1 : 0));
 }
 
-/** 지난달 1일부터 오늘과 같은 날짜까지. 이번 달과 같은 길이로 비교할 때 쓴다. */
+/** 지난달 1일부터 오늘과 같은 날짜까지인지. 이번 달과 같은 길이로 비교할 때 쓴다. */
+export function isLastMonthToDate(iso: string, now: Date): boolean {
+  return isInPeriod(iso, 'lastMonth', now) && new Date(iso).getDate() <= now.getDate();
+}
+
+export function logsInPeriod(logs: Logs, period: PeriodFilter, now: Date): HuntingLog[] {
+  return logs.filter((l) => isInPeriod(l.hunted_at, period, now));
+}
+
 export function lastMonthToDate(logs: Logs, now: Date): HuntingLog[] {
-  return logsInPeriod(logs, 'lastMonth', now).filter((l) => new Date(l.hunted_at).getDate() <= now.getDate());
+  return logs.filter((l) => isLastMonthToDate(l.hunted_at, now));
 }
 
 /** 증감률(%). 비교할 값이 없으면 null */
@@ -56,6 +63,9 @@ export interface TimelineBucket {
   fragmentValue: number;
   minutes: number;
   grounds: string[];
+  /** 보스 결정 수익 (내 몫) */
+  boss: number;
+  bossCount: number;
 }
 
 export interface Timeline {
@@ -63,18 +73,19 @@ export interface Timeline {
   buckets: TimelineBucket[];
 }
 
-export function buildTimeline(logs: Logs, period: PeriodFilter, now: Date): Timeline {
+export function buildTimeline(logs: Logs, period: PeriodFilter, now: Date, clears: readonly BossClear[] = []): Timeline {
   let start = monthStart(now, period === 'lastMonth' ? -1 : 0);
   let end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
   if (period === 'all') {
-    if (logs.length === 0) return { unit: 'day', buckets: [] };
-    const times = logs.map((l) => new Date(l.hunted_at).getTime());
+    const times = [...logs.map((l) => l.hunted_at), ...clears.map((c) => c.cleared_at)].map((iso) => new Date(iso).getTime());
+    if (times.length === 0) return { unit: 'day', buckets: [] };
     start = new Date(times.reduce((a, b) => Math.min(a, b)));
     end = new Date(times.reduce((a, b) => Math.max(a, b), now.getTime()));
   }
   const unit = dayNumber(end) - dayNumber(start) < MAX_DAILY_BUCKETS ? 'day' : 'month';
   const keyOf = (d: Date) => toLocalDateKey(d).slice(0, unit === 'day' ? 10 : 7);
   const groups = groupBy(logs, (l) => keyOf(new Date(l.hunted_at)));
+  const bossGroups = groupBy(clears, (c) => keyOf(new Date(c.cleared_at)));
 
   const buckets: TimelineBucket[] = [];
   const lastKey = keyOf(end);
@@ -83,6 +94,7 @@ export function buildTimeline(logs: Logs, period: PeriodFilter, now: Date): Time
       unit === 'day' ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + i) : monthStart(start, i);
     const key = keyOf(date);
     const group = groups.get(key) ?? [];
+    const bosses = bossGroups.get(key) ?? [];
     buckets.push({
       key,
       date,
@@ -90,6 +102,8 @@ export function buildTimeline(logs: Logs, period: PeriodFilter, now: Date): Time
       fragmentValue: sum(group, calcFragmentValue),
       minutes: minutesOf(group),
       grounds: [...new Set(group.map((l) => l.hunting_ground))],
+      boss: sumShares(bosses),
+      bossCount: bosses.length,
     });
     if (key >= lastKey) return { unit, buckets };
   }

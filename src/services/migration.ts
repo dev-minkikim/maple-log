@@ -65,9 +65,10 @@ export async function importGuestData(local: MapleLogRepository, cloud: MapleLog
   if (hasSettings) {
     const cloudHasSettings = isSettingsRowAware(cloud) ? await cloud.hasSettingsRow() : true;
     if (!cloudHasSettings) {
-      const { user_id: _ignored, monthly_meso_goal: goal, ...rest } = settings;
-      void _ignored;
-      await cloud.updateSettings(goal === null ? rest : { ...rest, monthly_meso_goal: goal });
+      // 게스트 시절에 있던 항목만 보낸다: 최신 SQL을 적용하지 않은 DB에서도 가져올 수 있다
+      const { default_fragment_price, world_fragment_prices, favorite_grounds, monthly_meso_goal } = settings;
+      const base = { default_fragment_price, world_fragment_prices, favorite_grounds };
+      await cloud.updateSettings(monthly_meso_goal === null ? base : { ...base, monthly_meso_goal });
       settingsApplied = true;
     }
   }

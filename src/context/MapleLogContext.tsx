@@ -10,6 +10,9 @@ import {
 } from 'react';
 import {
   DEFAULT_SETTINGS,
+  type BossClear,
+  type BossClearInsert,
+  type BossClearUpdate,
   type Character,
   type CharacterInsert,
   type DashboardFilter,
@@ -26,7 +29,7 @@ import {
 } from '../types/maple';
 import { generateId, localPrefs, localRepository, sortLogsDesc, type MapleLogRepository } from '../services/storage';
 import { importGuestData, type GuestImportResult } from '../services/migration';
-import { logsInPeriod } from '../utils/stats';
+import { isInPeriod, logsInPeriod } from '../utils/stats';
 
 export type StorageMode = 'guest' | 'cloud';
 
@@ -56,6 +59,14 @@ interface MapleLogContextValue {
   updateLog: (id: UUID, patch: HuntingLogUpdate) => Promise<HuntingLog>;
   deleteLog: (id: UUID) => Promise<void>;
 
+  /** 보스 처치 기록 (최신순) */
+  bossClears: BossClear[];
+  /** 보스 기록만 불러오지 못한 이유. 사냥 기록은 그대로 쓸 수 있다 */
+  bossError: string | null;
+  createBossClear: (input: BossClearInsert) => Promise<BossClear>;
+  updateBossClear: (id: UUID, patch: BossClearUpdate) => Promise<BossClear>;
+  deleteBossClear: (id: UUID) => Promise<void>;
+
   settings: UserSettings;
   updateSettings: (patch: UserSettingsUpdate) => Promise<UserSettings>;
 
@@ -78,6 +89,10 @@ const MapleLogContext = createContext<MapleLogContextValue | null>(null);
 
 const DEFAULT_TOAST_DURATION = 5000;
 
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const sortClearsDesc = (clears: BossClear[]) =>
+  [...clears].sort((a, b) => Date.parse(b.cleared_at) - Date.parse(a.cleared_at));
+
 /* ------------------------------------------------------------------ */
 /* Provider                                                            */
 /* ------------------------------------------------------------------ */
@@ -95,6 +110,8 @@ export function MapleLogProvider({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [logs, setLogs] = useState<HuntingLog[]>([]);
+  const [bossClears, setBossClears] = useState<BossClear[]>([]);
+  const [bossError, setBossError] = useState<string | null>(null);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [selectedCharacterId, setSelectedCharacterId] = useState<UUID | null>(
     () => localPrefs.getUi().selectedCharacterId,
@@ -109,16 +126,27 @@ export function MapleLogProvider({
   const reload = useCallback(async () => {
     const seq = ++loadSeq.current; // 늦게 도착한 이전 요청 결과 무시
     try {
-      const [c, l, s] = await Promise.all([repo.getCharacters(), repo.getLogs(), repo.getSettings()]);
+      const [c, l, s, boss] = await Promise.all([
+        repo.getCharacters(),
+        repo.getLogs(),
+        repo.getSettings(),
+        // 보스 테이블이 없는 DB에서도 사냥 기록은 쓸 수 있도록 오류를 따로 다룬다
+        repo.getBossClears().then(
+          (rows) => ({ rows, error: null }),
+          (err: unknown) => ({ rows: [], error: errorMessage(err) }),
+        ),
+      ]);
       if (seq !== loadSeq.current) return;
       setCharacters(c);
       setLogs(l);
       setSettings(s);
+      setBossClears(sortClearsDesc(boss.rows));
+      setBossError(boss.error);
       setLoadError(null);
       setSelectedCharacterId((prev) => (prev && c.some((x) => x.id === prev) ? prev : (c[0]?.id ?? null)));
     } catch (err) {
       console.error('[MapleLog] 데이터 로드 실패', err);
-      if (seq === loadSeq.current) setLoadError(err instanceof Error ? err.message : String(err));
+      if (seq === loadSeq.current) setLoadError(errorMessage(err));
     } finally {
       if (seq === loadSeq.current) setReady(true);
     }
@@ -200,6 +228,7 @@ export function MapleLogProvider({
       setCharacters((prev) => prev.filter((c) => c.id !== id));
       setSelectedCharacterId((sel) => (sel === id ? (remaining[0]?.id ?? null) : sel));
       setLogs((prev) => prev.map((l) => (l.character_id === id ? { ...l, character_id: null } : l)));
+      setBossClears((prev) => prev.map((c) => (c.character_id === id ? { ...c, character_id: null } : c)));
       setFilterState((f) => (f.characterId === id ? { ...f, characterId: null } : f));
     },
     [repo],
@@ -228,6 +257,33 @@ export function MapleLogProvider({
     async (id: UUID) => {
       await repo.deleteLog(id);
       setLogs((prev) => prev.filter((l) => l.id !== id));
+    },
+    [repo],
+  );
+
+  /* ---- 보스 기록 ---- */
+  const createBossClear = useCallback(
+    async (input: BossClearInsert) => {
+      const clear = await repo.createBossClear(input);
+      setBossClears((prev) => sortClearsDesc([clear, ...prev]));
+      return clear;
+    },
+    [repo],
+  );
+
+  const updateBossClear = useCallback(
+    async (id: UUID, patch: BossClearUpdate) => {
+      const clear = await repo.updateBossClear(id, patch);
+      setBossClears((prev) => prev.map((c) => (c.id === id ? clear : c)));
+      return clear;
+    },
+    [repo],
+  );
+
+  const deleteBossClear = useCallback(
+    async (id: UUID) => {
+      await repo.deleteBossClear(id);
+      setBossClears((prev) => prev.filter((c) => c.id !== id));
     },
     [repo],
   );
@@ -285,6 +341,11 @@ export function MapleLogProvider({
       createLog,
       updateLog,
       deleteLog,
+      bossClears,
+      bossError,
+      createBossClear,
+      updateBossClear,
+      deleteBossClear,
       settings,
       updateSettings,
       filter,
@@ -314,6 +375,11 @@ export function MapleLogProvider({
       createLog,
       updateLog,
       deleteLog,
+      bossClears,
+      bossError,
+      createBossClear,
+      updateBossClear,
+      deleteBossClear,
       settings,
       updateSettings,
       filter,
@@ -355,6 +421,25 @@ export function useFilteredLogs(): HuntingLog[] {
   const { filter } = useMapleLog();
   const logs = useCharacterLogs();
   return useMemo(() => logsInPeriod(logs, filter.period, new Date()), [logs, filter.period]);
+}
+
+/** 캐릭터 필터만 적용된 전체 기간 보스 기록 (최신순) */
+export function useCharacterClears(): BossClear[] {
+  const { bossClears, filter } = useMapleLog();
+  return useMemo(
+    () => (filter.characterId === null ? bossClears : bossClears.filter((c) => c.character_id === filter.characterId)),
+    [bossClears, filter.characterId],
+  );
+}
+
+/** 대시보드 공통 필터(기간 + 캐릭터)가 적용된 보스 기록 (최신순) */
+export function useFilteredClears(): BossClear[] {
+  const { filter } = useMapleLog();
+  const clears = useCharacterClears();
+  return useMemo(() => {
+    const now = new Date();
+    return clears.filter((c) => isInPeriod(c.cleared_at, filter.period, now));
+  }, [clears, filter.period]);
 }
 
 /** 캐릭터 id → Character 조회 맵 */

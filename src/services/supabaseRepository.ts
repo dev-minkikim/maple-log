@@ -1,6 +1,9 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import {
   DEFAULT_SETTINGS,
+  type BossClear,
+  type BossClearInsert,
+  type BossClearUpdate,
   type Character,
   type CharacterInsert,
   type HuntingLog,
@@ -10,7 +13,16 @@ import {
   type UserSettingsUpdate,
   type UUID,
 } from '../types/maple';
-import { assertValidLog, assertValidLogPatch, type GuestLogInsert, sortLogsDesc, type MapleLogRepository } from './storage';
+import { isPartySize, normalizeBossPlans } from '../utils/bosses';
+import {
+  assertValidBossClear,
+  assertValidLog,
+  assertValidLogPatch,
+  DUPLICATE_MESSAGE,
+  type GuestLogInsert,
+  type MapleLogRepository,
+  sortLogsDesc,
+} from './storage';
 
 /**
  * Phase 2: Supabase(PostgreSQL) 저장소.
@@ -66,23 +78,27 @@ export class SupabaseRepository implements MapleLogRepository {
 
   /* ---------------- hunting_logs ---------------- */
 
-  async getLogs(): Promise<HuntingLog[]> {
-    const all: HuntingLog[] = [];
+  /** 한 번에 받는 행 수 제한을 넘는 기록도 모두 받는다 (최신순) */
+  private async getAll<T>(table: string, dateColumn: string, normalize: (row: Row) => T, message: string): Promise<T[]> {
+    const all: T[] = [];
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await this.db
-        .from('hunting_logs')
+        .from(table)
         .select('*')
         .eq('user_id', this.userId)
-        .order('hunted_at', { ascending: false })
+        .order(dateColumn, { ascending: false })
         .order('created_at', { ascending: false })
         .order('id', { ascending: true }) // 페이지 경계에서 순서가 흔들리지 않도록 tie-breaker
         .range(from, from + PAGE_SIZE - 1);
-      if (error) throw toError(error, '재획 기록을 불러오지 못했습니다.');
+      if (error) throw toError(error, message);
       const rows = data ?? [];
-      all.push(...rows.map(normalizeLog));
-      if (rows.length < PAGE_SIZE) break;
+      all.push(...rows.map(normalize));
+      if (rows.length < PAGE_SIZE) return all;
     }
-    return sortLogsDesc(all);
+  }
+
+  async getLogs(): Promise<HuntingLog[]> {
+    return sortLogsDesc(await this.getAll('hunting_logs', 'hunted_at', normalizeLog, '재획 기록을 불러오지 못했습니다.'));
   }
 
   async createLog(input: HuntingLogInsert): Promise<HuntingLog> {
@@ -127,6 +143,41 @@ export class SupabaseRepository implements MapleLogRepository {
   async deleteLog(id: UUID): Promise<void> {
     const { error } = await this.db.from('hunting_logs').delete().eq('id', id).eq('user_id', this.userId);
     if (error) throw toError(error, '기록을 삭제하지 못했습니다.');
+  }
+
+  /* ---------------- boss_clears ---------------- */
+
+  getBossClears(): Promise<BossClear[]> {
+    return this.getAll('boss_clears', 'cleared_at', normalizeBossClear, '보스 기록을 불러오지 못했습니다.');
+  }
+
+  async createBossClear(input: BossClearInsert): Promise<BossClear> {
+    assertValidBossClear(input);
+    const { data, error } = await this.db
+      .from('boss_clears')
+      .insert({ ...input, user_id: this.userId })
+      .select('*')
+      .single();
+    if (error) throw toError(error, '보스 기록을 저장하지 못했습니다.');
+    return normalizeBossClear(data);
+  }
+
+  async updateBossClear(id: UUID, patch: BossClearUpdate): Promise<BossClear> {
+    if (!isPartySize(patch.party_size)) throw new Error('파티 인원을 확인해주세요.');
+    const { data, error } = await this.db
+      .from('boss_clears')
+      .update({ party_size: patch.party_size })
+      .eq('id', id)
+      .eq('user_id', this.userId)
+      .select('*')
+      .single();
+    if (error) throw toError(error, '보스 기록을 수정하지 못했습니다.');
+    return normalizeBossClear(data);
+  }
+
+  async deleteBossClear(id: UUID): Promise<void> {
+    const { error } = await this.db.from('boss_clears').delete().eq('id', id).eq('user_id', this.userId);
+    if (error) throw toError(error, '보스 기록을 삭제하지 못했습니다.');
   }
 
   /* ---------------- user_settings ---------------- */
@@ -204,20 +255,42 @@ function normalizeLog(r: Row): HuntingLog {
   };
 }
 
-function normalizeSettings(r: Row): UserSettings {
+function normalizeBossClear(r: Row): BossClear {
+  return {
+    id: String(r.id),
+    user_id: strOrNull(r.user_id),
+    character_id: strOrNull(r.character_id),
+    boss_name: String(r.boss_name),
+    difficulty: String(r.difficulty),
+    crystal_price: num(r.crystal_price),
+    party_size: num(r.party_size, 1),
+    cleared_at: String(r.cleared_at),
+    period_start: String(r.period_start),
+    created_at: String(r.created_at ?? r.cleared_at),
+  };
+}
+
+/** JSONB { 이름: 가격 } 에서 숫자로 읽을 수 있는 값만 남긴다 */
+function normalizePrices(raw: unknown): Record<string, number> {
   const prices: Record<string, number> = {};
-  if (r.world_fragment_prices && typeof r.world_fragment_prices === 'object') {
-    for (const [world, price] of Object.entries(r.world_fragment_prices as Row)) {
+  if (raw && typeof raw === 'object') {
+    for (const [name, price] of Object.entries(raw)) {
       const n = num(price, NaN);
-      if (Number.isFinite(n)) prices[world] = n;
+      if (Number.isFinite(n)) prices[name] = n;
     }
   }
+  return prices;
+}
+
+function normalizeSettings(r: Row): UserSettings {
   return {
     user_id: strOrNull(r.user_id),
     default_fragment_price: num(r.default_fragment_price, DEFAULT_SETTINGS.default_fragment_price),
-    world_fragment_prices: prices,
+    world_fragment_prices: normalizePrices(r.world_fragment_prices),
     favorite_grounds: Array.isArray(r.favorite_grounds) ? r.favorite_grounds.map(String) : [...DEFAULT_SETTINGS.favorite_grounds],
     monthly_meso_goal: numOrNull(r.monthly_meso_goal),
+    boss_prices: normalizePrices(r.boss_prices),
+    boss_plans: normalizeBossPlans(r.boss_plans),
   };
 }
 
@@ -231,6 +304,7 @@ function toError(err: PostgrestError, fallback: string): Error {
     return new Error('DB에 새 항목이 없습니다. supabase/migrations 의 최신 SQL을 Supabase 프로젝트에 적용해주세요.');
   }
   if (err.code === '42501') return new Error('권한이 없습니다. 다시 로그인해주세요.');
+  if (err.code === '23505') return new Error(DUPLICATE_MESSAGE);
   if (err.code === '23514') return new Error('입력값이 DB 제약 조건을 만족하지 않습니다.');
   if (err.code === 'PGRST301' || /JWT/i.test(err.message)) return new Error('로그인 세션이 만료되었습니다. 다시 로그인해주세요.');
   return new Error(`${fallback} (${err.message})`);

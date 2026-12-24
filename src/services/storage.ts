@@ -1,5 +1,8 @@
 import {
   DEFAULT_SETTINGS,
+  type BossClear,
+  type BossClearInsert,
+  type BossClearUpdate,
   type Character,
   type CharacterInsert,
   type HuntingLog,
@@ -9,6 +12,7 @@ import {
   type UserSettingsUpdate,
   type UUID,
 } from '../types/maple';
+import { isPartySize, normalizeBossPlans } from '../utils/bosses';
 
 /**
  * 저장소 추상화.
@@ -20,6 +24,7 @@ import {
  *   getLogs            → select * from hunting_logs order by hunted_at desc
  *   createLog / updateLog / deleteLog
  *   bulkCreateLogs     → 게스트 기록 이전 (클라우드에서는 원본 ID 중복 제외)
+ *   getBossClears / createBossClear / updateBossClear / deleteBossClear → boss_clears
  *   getSettings / updateSettings → user_settings (없으면 기본값)
  *
  * 구현체
@@ -39,6 +44,11 @@ export interface MapleLogRepository {
   bulkCreateLogs(inputs: GuestLogInsert[]): Promise<HuntingLog[]>;
   updateLog(id: UUID, patch: HuntingLogUpdate): Promise<HuntingLog>;
   deleteLog(id: UUID): Promise<void>;
+
+  getBossClears(): Promise<BossClear[]>;
+  createBossClear(input: BossClearInsert): Promise<BossClear>;
+  updateBossClear(id: UUID, patch: BossClearUpdate): Promise<BossClear>;
+  deleteBossClear(id: UUID): Promise<void>;
 
   getSettings(): Promise<UserSettings>;
   updateSettings(patch: UserSettingsUpdate): Promise<UserSettings>;
@@ -65,6 +75,7 @@ const KEY_PREFIX = 'maplelog:v1:';
 export const STORAGE_KEYS = {
   characters: `${KEY_PREFIX}characters`,
   logs: `${KEY_PREFIX}hunting_logs`,
+  bossClears: `${KEY_PREFIX}boss_clears`,
   settings: `${KEY_PREFIX}user_settings`,
   ui: `${KEY_PREFIX}ui`,
 } as const;
@@ -164,6 +175,8 @@ function normalizeSettings(raw: Partial<UserSettings> | null): UserSettings {
     monthly_meso_goal: raw?.monthly_meso_goal ?? null,
     world_fragment_prices: { ...(raw?.world_fragment_prices ?? DEFAULT_SETTINGS.world_fragment_prices) },
     favorite_grounds: [...(raw?.favorite_grounds ?? DEFAULT_SETTINGS.favorite_grounds)],
+    boss_prices: { ...raw?.boss_prices },
+    boss_plans: normalizeBossPlans(raw?.boss_plans),
   };
 }
 
@@ -208,6 +221,10 @@ export class LocalStorageRepository implements MapleLogRepository {
     } catch (err) {
       if (unlink) writeJson(STORAGE_KEYS.logs, logs);
       throw err;
+    }
+    const clears = readJson<BossClear[]>(STORAGE_KEYS.bossClears, []);
+    if (clears.some((c) => c.character_id === id)) {
+      writeJson(STORAGE_KEYS.bossClears, clears.map((c) => c.character_id === id ? { ...c, character_id: null } : c));
     }
   }
 
@@ -257,6 +274,35 @@ export class LocalStorageRepository implements MapleLogRepository {
     );
   }
 
+  async getBossClears(): Promise<BossClear[]> {
+    return readJson<BossClear[]>(STORAGE_KEYS.bossClears, []);
+  }
+
+  async createBossClear(input: BossClearInsert): Promise<BossClear> {
+    assertValidBossClear(input);
+    const clears = await this.getBossClears();
+    const duplicate = clears.some((c) => c.character_id !== null && c.character_id === input.character_id &&
+      c.boss_name === input.boss_name && c.period_start === input.period_start);
+    if (duplicate) throw new Error(DUPLICATE_MESSAGE);
+    const clear: BossClear = { ...input, id: generateId(), user_id: this.userId, created_at: new Date().toISOString() };
+    writeJson(STORAGE_KEYS.bossClears, [...clears, clear]);
+    return clear;
+  }
+
+  async updateBossClear(id: UUID, patch: BossClearUpdate): Promise<BossClear> {
+    const clears = await this.getBossClears();
+    const current = clears.find((c) => c.id === id);
+    if (!current) throw new Error('수정할 기록을 찾을 수 없습니다.');
+    const updated = { ...current, party_size: patch.party_size };
+    assertValidBossClear(updated);
+    writeJson(STORAGE_KEYS.bossClears, clears.map((c) => (c.id === id ? updated : c)));
+    return updated;
+  }
+
+  async deleteBossClear(id: UUID): Promise<void> {
+    writeJson(STORAGE_KEYS.bossClears, (await this.getBossClears()).filter((c) => c.id !== id));
+  }
+
   async getSettings(): Promise<UserSettings> {
     return normalizeSettings(readJson<Partial<UserSettings> | null>(STORAGE_KEYS.settings, null));
   }
@@ -303,6 +349,16 @@ export function assertValidLog(log: HuntingLogInsert): void {
     if (!(key in log)) throw new Error('필수 기록 항목이 누락되었습니다.');
   }
   assertValidLogPatch(log);
+}
+
+export const DUPLICATE_MESSAGE = '이미 저장된 기록이에요. 새로고침해서 확인해주세요.';
+
+export function assertValidBossClear(clear: BossClearInsert): void {
+  if (!clear.boss_name.trim() || !clear.difficulty.trim()) throw new Error('보스와 난이도를 확인해주세요.');
+  if (!integer(clear.crystal_price, 1, Number.MAX_SAFE_INTEGER)) throw new Error('결정 가격을 확인해주세요.');
+  if (!isPartySize(clear.party_size)) throw new Error('파티 인원을 확인해주세요.');
+  if (!Number.isFinite(Date.parse(clear.cleared_at)) || !/^\d{4}-\d{2}-\d{2}$/.test(clear.period_start))
+    throw new Error('처치 날짜를 확인해주세요.');
 }
 
 /** 게스트 모드 저장소 (로그인 전 / Supabase 미설정 시) */
