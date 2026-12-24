@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { importGuestData } from './migration';
 import { SupabaseRepository } from './supabaseRepository';
-import type { HuntingLogInsert } from '../types/maple';
+import type { BossClearInsert, HuntingLogInsert } from '../types/maple';
 import { guestData, prepareGuestRecovery, localPrefs, localRepository, STORAGE_KEYS, type GuestLogInsert } from './storage';
 
 function memoryStorage(): Storage {
@@ -187,6 +187,49 @@ describe('이번 달 목표 저장', () => {
     expect(Object.keys(upsert.mock.calls[0][0]).sort()).toEqual([
       'default_fragment_price', 'favorite_grounds', 'user_id', 'world_fragment_prices',
     ]);
+  });
+});
+
+describe('보스 기록 저장', () => {
+  beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()); });
+  const clear: BossClearInsert = {
+    character_id: 'a', boss_name: '스우', difficulty: '하드', crystal_price: 100, party_size: 2,
+    cleared_at: new Date().toISOString(), period_start: '2026-12-24',
+  };
+
+  it.each([{ party_size: 0 }, { party_size: 7 }, { crystal_price: 0 }, { boss_name: ' ' }, { period_start: '12/24' }, { cleared_at: 'bad' }])(
+    '두 저장소 모두 잘못된 값 %o 쓰기 전 거부', async (patch) => {
+      const db = { from: vi.fn() };
+      const cloud = new SupabaseRepository(db as unknown as SupabaseClient, 'a');
+      for (const repo of [localRepository, cloud]) await expect(repo.createBossClear({ ...clear, ...patch })).rejects.toThrow();
+      expect(db.from).not.toHaveBeenCalled();
+    });
+
+  it('같은 주기에 같은 보스를 두 번 저장하면 이유를 안내', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const saved = await localRepository.createBossClear(clear);
+    await expect(localRepository.createBossClear({ ...clear, difficulty: '노멀' })).rejects.toThrow('이미');
+    expect(await localRepository.getBossClears()).toEqual([saved]);
+    const error = { code: '23505', message: 'duplicate' };
+    const db = { from: () => ({ insert: () => ({ select: () => ({ single: async () => ({ data: null, error }) }) }) }) };
+    await expect(new SupabaseRepository(db as unknown as SupabaseClient, 'a').createBossClear(clear)).rejects.toThrow('이미');
+  });
+
+  it('인원 수정과 삭제, 캐릭터를 지워도 기록은 유지', async () => {
+    const c = await localRepository.upsertCharacter(character);
+    const saved = await localRepository.createBossClear({ ...clear, character_id: c.id });
+    expect((await localRepository.updateBossClear(saved.id, { party_size: 3 })).party_size).toBe(3);
+    await localRepository.deleteCharacter(c.id);
+    expect(await localRepository.getBossClears()).toEqual([{ ...saved, party_size: 3, character_id: null }]);
+    await localRepository.deleteBossClear(saved.id);
+    expect(await localRepository.getBossClears()).toEqual([]);
+  });
+
+  it('보스 칸이 없는 DB의 설정도 기본값으로 읽음', async () => {
+    const row = { user_id: 'a', default_fragment_price: 7 };
+    const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }) }) };
+    const settings = await new SupabaseRepository(db as unknown as SupabaseClient, 'a').getSettings();
+    expect(settings).toMatchObject({ default_fragment_price: 7, boss_prices: {}, boss_plans: {} });
   });
 });
 

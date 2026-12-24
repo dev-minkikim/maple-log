@@ -1,40 +1,41 @@
 @import "tailwindcss";
 
 @theme {
-  --color-maple-bg: #0E0B1F;
-  --color-maple-card: #1B1733;
-  --color-maple-orange: #F97316;
+  --color-maple-bg: #F7F4FF;
+  --color-maple-card: #FFFFFF;
+  --color-maple-orange: #EA580C;
   --color-maple-erda: #A855F7;
-  /* 차트 색: 어두운 카드 위에서 서로 구분되는지 확인한 조합 */
+  /* 차트 색: 흰 카드 위에서 서로 구분되는지 확인한 조합 (메소·조각·보스) */
   --color-chart-meso: #EA6A12;
-  --color-chart-exp: #0EA5E9;
-  /* 화면 전체의 회색을 남보라 계열로 맞춘다 */
-  --color-slate-50: #F6F4FF;
-  --color-slate-100: #EDEAFB;
-  --color-slate-200: #DCD7F2;
-  --color-slate-300: #CBC5E6;
-  --color-slate-400: #ABA3CF;
-  --color-slate-500: #9189B8;
-  --color-slate-600: #55498C;
-  --color-slate-700: #3A3266;
-  --color-slate-800: #241D45;
-  --color-slate-900: #141029;
-  --color-slate-950: #0A0718;
+  --color-chart-boss: #0D9488;
+  --color-chart-exp: #0284C7;
+  /* 화면 전체의 회색을 보랏빛으로 맞춘다. 500 이상은 흰 배경의 본문 글자에 쓸 수 있다 */
+  --color-slate-50: #FAF9FE;
+  --color-slate-100: #F1EEFA;
+  --color-slate-200: #E2DDF1;
+  --color-slate-300: #CBC4E2;
+  --color-slate-400: #9A90BD;
+  --color-slate-500: #6A618D;
+  --color-slate-600: #574E7B;
+  --color-slate-700: #423A63;
+  --color-slate-800: #2E2749;
+  --color-slate-900: #1D1734;
+  --color-slate-950: #120D24;
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
     "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-maple-bg text-slate-200 antialiased;
+    @apply bg-maple-bg text-slate-700 antialiased;
     font-feature-settings: "tnum" 1;
     background-image:
-      radial-gradient(900px 520px at 12% -8%, #4a1d7a66, transparent 70%),
-      radial-gradient(800px 480px at 95% 2%, #7a340f55, transparent 70%);
+      radial-gradient(900px 520px at 8% -8%, #ffd9b8, transparent 70%),
+      radial-gradient(900px 520px at 95% 0, #e2d0ff, transparent 70%);
     background-repeat: no-repeat;
   }
   button:not(:disabled) {
@@ -51,57 +52,57 @@
 }
 
 @utility card {
-  @apply rounded-2xl border border-slate-700/60 bg-maple-card shadow-lg shadow-black/20;
+  @apply rounded-2xl border border-slate-200 bg-maple-card shadow-sm shadow-slate-900/5;
 }
 /* 주황에서 보라로 이어지는 빛나는 테두리 */
 @utility card-hero {
   border-radius: var(--radius-2xl);
   border: 1px solid transparent;
   background:
-    radial-gradient(420px 220px at 100% 0, #8b3fe04d, transparent 70%) padding-box,
-    radial-gradient(420px 240px at 0 100%, #ea6a1240, transparent 70%) padding-box,
-    linear-gradient(#1f1840, #1f1840) padding-box,
+    radial-gradient(460px 260px at 100% 0, #ead9ff, transparent 72%) padding-box,
+    radial-gradient(460px 260px at 0 0, #ffe3cb, transparent 72%) padding-box,
+    linear-gradient(#fff, #fff) padding-box,
     linear-gradient(120deg, #ff8a3c, #a855f7) border-box;
-  box-shadow: 0 0 44px #a855f733;
+  box-shadow: 0 10px 34px #a855f724;
 }
 @utility card-gold {
   border-radius: var(--radius-2xl);
   border: 1px solid transparent;
   background:
-    linear-gradient(#1c1636, #1c1636) padding-box,
-    linear-gradient(140deg, #ffd66b, #7a4a12 45%, #ffd66b) border-box;
+    linear-gradient(#fffaf0, #fffaf0) padding-box,
+    linear-gradient(140deg, #f0b429, #fbe3a6 45%, #f0b429) border-box;
 }
 @utility goal-fill {
   background: linear-gradient(90deg, #ea6a12, #c04fd0, #a855f7);
 }
 @utility input {
-  @apply w-full rounded-lg border border-slate-600/70 bg-slate-900/60 px-3 py-2 text-sm text-slate-100
+  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900
     placeholder:text-slate-500 outline-none transition focus:border-maple-orange focus:ring-2 focus:ring-maple-orange/30
     disabled:opacity-50;
 }
 @utility label {
-  @apply mb-1 block text-xs font-medium text-slate-400;
+  @apply mb-1 block text-xs font-medium text-slate-500;
 }
 @utility btn {
   @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition
     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maple-orange/50 disabled:cursor-not-allowed disabled:opacity-40;
 }
 @utility btn-primary {
-  @apply btn bg-maple-orange text-white hover:bg-orange-500/90 active:bg-orange-600;
+  @apply btn bg-orange-700 text-white hover:bg-orange-800 active:bg-orange-900;
 }
 @utility btn-hero {
-  @apply btn text-white hover:brightness-110;
-  background: linear-gradient(120deg, #d9560a, #a03be0);
-  box-shadow: 0 6px 24px #a03be055;
+  @apply btn text-white hover:brightness-95;
+  background: linear-gradient(120deg, #c2500a, #9333ea);
+  box-shadow: 0 6px 18px #9333ea40;
 }
 @utility btn-erda {
-  @apply btn bg-maple-erda text-white hover:bg-purple-500/90 active:bg-purple-600;
+  @apply btn bg-purple-600 text-white hover:bg-purple-700 active:bg-purple-800;
 }
 @utility btn-ghost {
-  @apply btn border border-slate-600/70 bg-slate-800/60 text-slate-200 hover:bg-slate-700/70;
+  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100;
 }
 @utility btn-danger {
-  @apply btn bg-rose-600/90 text-white hover:bg-rose-500;
+  @apply btn bg-rose-600 text-white hover:bg-rose-700;
 }
 @utility chip {
   @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition;

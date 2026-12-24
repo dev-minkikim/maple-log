@@ -8,7 +8,7 @@ import { formatMeso } from '../utils/format';
 function MockBadge() {
   return (
     <span
-      className="rounded-md border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-300"
+      className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-800"
       title="넥슨 API 키가 없거나 프록시에 연결할 수 없어 생성된 개발용 Mock 캐릭터입니다."
     >
       Mock
@@ -24,14 +24,14 @@ export function CharacterAvatar({ character, size = 'lg' }: { character: Charact
       <img
         src={character.avatar_url}
         alt={`${character.nickname} 아바타`}
-        className={`${cls} shrink-0 rounded-xl bg-slate-900/60 object-contain [image-rendering:pixelated]`}
+        className={`${cls} shrink-0 rounded-xl bg-slate-100 object-contain [image-rendering:pixelated]`}
         onError={() => setBroken(true)}
       />
     );
   }
   return (
     <div className={`${cls} flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-maple-orange/30 to-maple-erda/30`}>
-      <UserRound className={size === 'lg' ? 'size-10 text-slate-200/80' : 'size-5 text-slate-200/80'} aria-hidden />
+      <UserRound className={size === 'lg' ? 'size-10 text-slate-600' : 'size-5 text-slate-600'} aria-hidden />
     </div>
   );
 }
@@ -135,20 +135,20 @@ export default function CharacterHeader() {
               <CharacterAvatar key={c.avatar_url ?? c.id} character={c} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="truncate text-xl font-bold text-slate-50">{c.nickname}</h2>
+                  <h2 className="truncate text-xl font-bold text-slate-900">{c.nickname}</h2>
                   {isMockCharacter(c) && <MockBadge />}
                 </div>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-slate-400">
-                  <span className="font-semibold text-maple-orange">Lv.{c.level}</span>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-slate-500">
+                  <span className="font-semibold text-orange-700">Lv.{c.level}</span>
                   <span>{c.job_class}</span>
                   <span className="inline-flex items-center gap-1">
                     <Globe2 className="size-3.5" aria-hidden />
                     {c.world_name}
                   </span>
                 </p>
-                <p className="mt-1 inline-flex items-center gap-1 text-sm text-slate-300">
+                <p className="mt-1 inline-flex items-center gap-1 text-sm text-slate-600">
                   <Swords className="size-3.5 text-maple-erda" aria-hidden />
-                  전투력 <span className="font-semibold text-slate-100">{formatMeso(c.combat_power)}</span>
+                  전투력 <span className="font-semibold text-slate-800">{formatMeso(c.combat_power)}</span>
                 </p>
               </div>
               <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
@@ -169,12 +169,12 @@ export default function CharacterHeader() {
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-3 text-slate-400">
-              <div className="flex size-14 items-center justify-center rounded-xl bg-slate-800">
+            <div className="flex items-center gap-3 text-slate-500">
+              <div className="flex size-14 items-center justify-center rounded-xl bg-slate-100">
                 <UserRound className="size-7" aria-hidden />
               </div>
               <div>
-                <p className="font-semibold text-slate-200">등록된 캐릭터가 없어요</p>
+                <p className="font-semibold text-slate-700">등록된 캐릭터가 없어요</p>
                 <p className="text-sm">닉네임을 검색해 캐릭터를 등록하세요.</p>
               </div>
             </div>

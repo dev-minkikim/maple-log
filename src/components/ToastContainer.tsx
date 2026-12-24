@@ -5,16 +5,16 @@ import type { ToastKind } from '../types/maple';
 
 const STYLES: Record<ToastKind, { ring: string; icon: ReactNode }> = {
   success: {
-    ring: 'border-emerald-500/50 bg-emerald-950/90',
-    icon: <CheckCircle2 className="size-5 text-emerald-400" aria-hidden />,
+    ring: 'border-emerald-300 bg-emerald-50',
+    icon: <CheckCircle2 className="size-5 text-emerald-600" aria-hidden />,
   },
   error: {
-    ring: 'border-rose-500/50 bg-rose-950/90',
-    icon: <AlertTriangle className="size-5 text-rose-400" aria-hidden />,
+    ring: 'border-rose-300 bg-rose-50',
+    icon: <AlertTriangle className="size-5 text-rose-700" aria-hidden />,
   },
   info: {
-    ring: 'border-slate-500/50 bg-slate-900/95',
-    icon: <Info className="size-5 text-sky-400" aria-hidden />,
+    ring: 'border-slate-300 bg-white',
+    icon: <Info className="size-5 text-sky-600" aria-hidden />,
   },
 };
 
@@ -32,16 +32,16 @@ export default function ToastContainer() {
         return (
           <div
             key={t.id}
-            className={`animate-toast-in pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border px-4 py-3 shadow-2xl shadow-black/40 backdrop-blur ${style.ring}`}
+            className={`animate-toast-in pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border px-4 py-3 shadow-xl shadow-slate-900/15 backdrop-blur ${style.ring}`}
           >
             <div className="mt-0.5 shrink-0">{style.icon}</div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-50">{t.title}</p>
-              {t.message && <p className="mt-0.5 text-xs leading-relaxed text-slate-300">{t.message}</p>}
+              <p className="text-sm font-semibold text-slate-900">{t.title}</p>
+              {t.message && <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{t.message}</p>}
               {t.action && (
                 <button
                   type="button"
-                  className="mt-2 rounded-md bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/20"
+                  className="mt-2 rounded-md bg-slate-900/5 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-900/10"
                   onClick={() => {
                     t.action?.onClick();
                     dismissToast(t.id);
@@ -54,7 +54,7 @@ export default function ToastContainer() {
             <button
               type="button"
               onClick={() => dismissToast(t.id)}
-              className="-mr-1 shrink-0 rounded p-1 text-slate-400 hover:bg-white/10 hover:text-slate-100"
+              className="-mr-1 shrink-0 rounded p-1 text-slate-500 hover:bg-slate-900/10 hover:text-slate-800"
               aria-label="알림 닫기"
             >
               <X className="size-4" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HuntingLog } from '../types/maple';
+import type { BossClear, HuntingLog } from '../types/maple';
 import {
   buildTimeline,
   changeRate,
@@ -54,6 +54,17 @@ describe('기간', () => {
 });
 
 describe('날짜별 수익', () => {
+  it('보스 수익은 내 몫으로 같은 날짜에 더하고, 전체 기간은 보스 기록부터 시작', () => {
+    const boss = (at: Date): BossClear => ({
+      id: String(++seq), user_id: null, character_id: null, boss_name: '스우', difficulty: '하드', crystal_price: 101,
+      party_size: 2, cleared_at: at.toISOString(), period_start: '2026-12-17', created_at: at.toISOString(),
+    });
+    const now = day(2026, 12, 24);
+    const t = buildTimeline([log(day(2026, 12, 22))], 'all', now, [boss(day(2026, 12, 20)), boss(day(2026, 12, 22))]);
+    expect(t.buckets.map((b) => b.boss)).toEqual([50, 0, 50, 0, 0]);
+    expect(t.buckets[2]).toMatchObject({ meso: 100, bossCount: 1 });
+  });
+
   it('이번 달은 기록이 없는 날까지 한 칸씩, 같은 날은 합산', () => {
     const t = buildTimeline(
       [log(day(2026, 12, 3)), log(day(2026, 12, 3, 20), { sol_erda_fragments: 2 })], 'month', day(2026, 12, 24));

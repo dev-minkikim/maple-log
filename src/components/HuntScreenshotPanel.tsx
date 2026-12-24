@@ -55,7 +55,7 @@ const timeFmt = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-d
 
 function SnapshotSummary({ s }: { s: ScreenSnapshot }) {
   const item = (label: string, value: string | undefined) => (
-    <span className={value === undefined ? 'text-rose-300/80' : 'text-slate-300'}>
+    <span className={value === undefined ? 'text-rose-700' : 'text-slate-600'}>
       {label} {value ?? '못 읽음'}
     </span>
   );
@@ -284,14 +284,14 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
 
   return (
     <section
-      className="col-span-2 rounded-xl border border-slate-700/60 bg-slate-900/40 p-3 sm:col-span-6"
+      className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-6"
       aria-label="재획 시작·끝 스샷으로 자동 입력"
       data-testid="ocr-panel"
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <ScanText className="size-4 text-maple-orange" aria-hidden />
-        <h3 className="flex-1 text-sm font-semibold text-slate-100">시작·끝 스샷으로 자동 입력</h3>
-        <div role="radiogroup" aria-label="인식 모드" className="flex rounded-lg border border-slate-700 p-0.5 text-xs">
+        <h3 className="flex-1 text-sm font-semibold text-slate-800">시작·끝 스샷으로 자동 입력</h3>
+        <div role="radiogroup" aria-label="인식 모드" className="flex rounded-lg border border-slate-200 p-0.5 text-xs">
           {(['local', 'vision'] as const).map((m) => {
             const disabled = m === 'vision' && !loggedIn;
             const active = mode === m;
@@ -305,7 +305,7 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
                 title={disabled ? '로그인 필요' : undefined}
                 onClick={() => changeMode(m)}
                 className={`flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
-                  active ? 'bg-maple-orange/20 font-semibold text-orange-200' : 'text-slate-400 hover:text-slate-200'
+                  active ? 'bg-maple-orange/20 font-semibold text-orange-700' : 'text-slate-500 hover:text-slate-700'
                 } disabled:cursor-not-allowed disabled:opacity-40`}
               >
                 {m === 'vision' && <Sparkles className="size-3" aria-hidden />}
@@ -319,7 +319,7 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
       <p className="mb-2 text-[11px] text-slate-500">
         인벤토리 창을 연 상태로 재획 시작·끝에 게임 스샷(PrtSc)을 찍어 올리면 순메소·조각·경험치·시간을 계산해요.
         {mode === 'vision' ? (
-          <span className="text-purple-300/90"> 이 창에서 처음 전송할 때 동의를 묻습니다. 동의 후 추가한 사진도 Google Gemini로 전송됩니다.</span>
+          <span className="text-purple-700"> 이 창에서 처음 전송할 때 동의를 묻습니다. 동의 후 추가한 사진도 Google Gemini로 전송됩니다.</span>
         ) : (
           <span>
             {' '}경험치·조각은 1366×768 화면 기준이라, 다른 해상도에서는 비워질 수 있어요(직접 입력
@@ -334,18 +334,18 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
           const st = slot.status;
           return (
             <div key={key} className="min-w-0" data-testid={`ocr-slot-${key}`}>
-              <p className="mb-1 text-[11px] font-medium text-slate-400">{SLOT_LABEL[key]}</p>
+              <p className="mb-1 text-[11px] font-medium text-slate-500">{SLOT_LABEL[key]}</p>
               {slot.url ? (
                 <div className="relative">
                   <img
                     src={slot.url}
                     alt={`${SLOT_LABEL[key]} 미리보기`}
-                    className="h-24 w-full rounded-lg border border-slate-700 bg-black object-contain"
+                    className="h-24 w-full rounded-lg border border-slate-200 bg-black object-contain"
                   />
                   <button
                     type="button"
                     onClick={() => clearSlot(key)}
-                    className="absolute -right-1.5 -top-1.5 rounded-full border border-slate-600 bg-slate-800 p-0.5 text-slate-300 hover:text-white"
+                    className="absolute -right-1.5 -top-1.5 rounded-full border border-slate-300 bg-slate-100 p-0.5 text-slate-600 hover:text-slate-900"
                     aria-label={`${SLOT_LABEL[key]} 지우기`}
                   >
                     <X className="size-3.5" />
@@ -366,8 +366,8 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
                   onDrop={onDrop(key)}
                   className={`flex h-24 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-2 text-center text-[11px] transition ${
                     dragOver === key
-                      ? 'border-maple-orange bg-maple-orange/10 text-orange-200'
-                      : 'border-slate-600 text-slate-400 hover:border-slate-500 hover:text-slate-300'
+                      ? 'border-maple-orange bg-maple-orange/10 text-orange-700'
+                      : 'border-slate-300 text-slate-500 hover:border-slate-400 hover:text-slate-600'
                   }`}
                 >
                   <ImagePlus className="size-5" aria-hidden />
@@ -377,14 +377,14 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
 
               {st.kind === 'running' && (
                 <div className="mt-1.5" role="status" aria-live="polite">
-                  <div className="mb-0.5 flex items-center justify-between text-[10px] text-slate-400">
+                  <div className="mb-0.5 flex items-center justify-between text-[10px] text-slate-500">
                     <span className="flex items-center gap-1 truncate">
                       <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden />
                       {st.progress.stage}
                     </span>
                     <span>{st.progress.percent}%</span>
                   </div>
-                  <div className="h-1 overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-1 overflow-hidden rounded-full bg-slate-100">
                     <div
                       className="h-full rounded-full bg-maple-orange transition-[width] duration-300"
                       style={{ width: `${st.progress.percent}%` }}
@@ -397,7 +397,7 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
                   <SnapshotSummary s={st.snapshot} />
                 </div>
               )}
-              {st.kind === 'error' && <p className="mt-1.5 text-[11px] text-rose-300">{st.message}</p>}
+              {st.kind === 'error' && <p className="mt-1.5 text-[11px] text-rose-700">{st.message}</p>}
             </div>
           );
         })}
@@ -419,7 +419,7 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
       {warnings.map((w) => (
         <p
           key={w}
-          className="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200"
+          className="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800"
         >
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {w}
@@ -429,10 +429,10 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
       {diff && (
         <div className="mt-2 space-y-1" data-testid="ocr-result">
           {results.length > 0 && (
-            <p className="text-xs text-emerald-300">계산 결과 {results.join(' · ')} · 직접 입력한 값은 유지됩니다. 숫자를 확인해주세요.</p>
+            <p className="text-xs text-emerald-700">계산 결과 {results.join(' · ')} · 직접 입력한 값은 유지됩니다. 숫자를 확인해주세요.</p>
           )}
           {diff.notes.map((n) => (
-            <p key={n} className="text-[11px] text-amber-200">
+            <p key={n} className="text-[11px] text-amber-800">
               · {n}
             </p>
           ))}
@@ -454,7 +454,7 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
         <button
           type="button"
           onClick={() => reanalyzeAll(mode)}
-          className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200"
+          className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-700"
         >
           <RotateCcw className="size-3" aria-hidden />
           다시 분석
@@ -463,7 +463,7 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
 
       {SLOTS.some((k) => slots[k].status.kind === 'done') && (
         <details className="mt-2 text-[11px] text-slate-500">
-          <summary className="cursor-pointer select-none hover:text-slate-300">
+          <summary className="cursor-pointer select-none hover:text-slate-600">
             인식 원본 보기 · 엔진:{' '}
             {SLOTS.map((k) => {
               const st = slots[k].status;
@@ -473,7 +473,7 @@ export default function HuntScreenshotPanel({ onExtracted, onRunningChange }: {
               .filter((v, i, a) => a.indexOf(v) === i)
               .join(', ')}
           </summary>
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-black/40 p-2 font-mono text-[11px] text-slate-400">
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-100 p-2 font-mono text-[11px] text-slate-500">
             {SLOTS.map((k) => {
               const st = slots[k].status;
               return st.kind === 'done' ? `[${SLOT_LABEL[k]}]\n${st.snapshot.rawText || '(없음)'}` : null;

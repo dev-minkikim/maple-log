@@ -1,6 +1,6 @@
 # MapleLog
 
-메이플스토리 재획 기록과 실질 수익(순메소 + 솔 에르다 조각) 통계 웹앱. 명세는 [`spec.md`](./spec.md).
+메이플스토리 재획·보스 기록과 수익(순메소 + 솔 에르다 조각 + 보스 결정) 통계 웹앱. 명세는 [`spec.md`](./spec.md).
 
 ## 실행
 
@@ -21,7 +21,7 @@ npm test           # Vitest (저장소·이전·프록시·통계·OCR·React �
 
 1. [supabase.com](https://supabase.com)에서 프로젝트 생성
 2. **SQL Editor**에서 `supabase/migrations/`의 SQL 파일을 날짜 순서대로 실행하세요.
-   - 신규 DB는 `20261207000000_init.sql`, `20261214000000_stabilize_logs.sql`, `20261224000000_monthly_goal.sql`을 차례로 실행합니다.
+   - 신규 DB는 `20261207000000_init.sql`, `20261214000000_stabilize_logs.sql`, `20261224000000_monthly_goal.sql`, `20261224010000_boss_records.sql`을 차례로 실행합니다.
    - 이미 쓰고 있는 DB는 **앱 배포 전** 아직 실행하지 않은 파일만 실행합니다. 기존 행이 제약에 맞지 않으면 변경이 롤백됩니다. 해당 행을 확인하고 정정한 후 재시도하세요.
    - 새 이전 작업은 원본 ID를 보존해 재시도 시 중복을 건너뜁니다. 기존 버전으로 이전된 행의 원본 ID는 복원되지 않습니다.
 3. **Project Settings → API**의 Project URL과 Publishable(anon) key를 `.env.local`에 입력
@@ -49,6 +49,7 @@ npm test           # Vitest (저장소·이전·프록시·통계·OCR·React �
 - 1,000건이 넘는 기록도 페이지 단위로 모두 불러옴 (PostgREST max-rows 대응)
 - 게스트 이전 결과에는 새로 저장한 기록 수와 중복으로 건너뛴 수가 표시됩니다.
 - 이번 달 목표(`monthly_meso_goal`)는 `20261224000000_monthly_goal.sql`을 적용해야 저장됩니다. 적용 전에도 기록과 다른 설정은 그대로 쓸 수 있습니다.
+- 보스 기록은 `20261224010000_boss_records.sql`을 적용해야 쓸 수 있습니다. 적용 전에는 전체·보스 탭에 안내가 나오고 사냥 기록은 그대로 쓸 수 있습니다.
 
 ### 게스트 데이터 백업과 복구
 
@@ -58,6 +59,15 @@ npm test           # Vitest (저장소·이전·프록시·통계·OCR·React �
 2. **원본 JSON 백업**으로 기기의 기록·캐릭터·설정 원문을 내려받습니다. 손상된 JSON도 원문 문자열로 보존합니다. 메모가 포함될 수 있으니 안전하게 보관하세요.
 3. 파일 저장 여부와 화면의 변경 내역을 확인하고 **백업 확인 후 복구**를 누릅니다. 정상 행은 유지하고 오류 행과 ID 중복 행은 제외합니다. 목록 전체를 읽을 수 없거나 설정이 잘못된 경우 해당 항목 전체가 초기화됩니다. 취소하면 원본은 유지됩니다.
 4. 백업 후 원본이 바뀌면 새로 백업해야 합니다. 백업 파일 자동 가져오기는 지원하지 않습니다.
+
+## 보스 기록과 결정 가격
+
+- 보스 탭에서 캐릭터마다 잡을 보스와 난이도를 한 번 고르면, 매주 체크만 하면 됩니다. 주간 보스는 목요일 0시, 월간 보스(검은 마법사)는 매월 1일에 체크가 새로 시작되고 지난 기록은 남습니다. 날짜는 기기의 시간대를 따릅니다.
+- 내 몫은 결정 가격 ÷ 파티 인원(소수점 버림)입니다. 체크할 때의 가격을 함께 저장하므로 나중에 가격을 바꿔도 지난 기록은 그대로입니다.
+- 결정 가격을 알려주는 넥슨 API가 없어 기본 가격표를 `src/utils/bosses.ts`에 둡니다. 게임 업데이트로 바뀌면 설정의 **보스 결정 가격**에서 고칩니다.
+  - 넥슨 공지로 확인한 가격은 익스트림 카링과 하드 유피테르입니다. 나머지는 서로 일치하는 비공식 자료 두 곳을 따랐습니다.
+  - 하보크는 가격을 확인하지 못해 비워 두었습니다. 설정에서 입력해야 체크할 수 있습니다.
+- 일간 보스와 지난주에 체크하지 못한 보스를 뒤늦게 추가하는 기능은 없습니다.
 
 ## 시작·끝 스샷 자동 입력 (OCR)
 
@@ -89,7 +99,7 @@ npm test           # Vitest (저장소·이전·프록시·통계·OCR·React �
 
 | 경로 | 역할 |
 | --- | --- |
-| `src/types/maple.ts` | `characters` / `hunting_logs` / `user_settings` 스키마와 1:1 대응 (snake_case 그대로) |
+| `src/types/maple.ts` | `characters` / `hunting_logs` / `boss_clears` / `user_settings` 스키마와 1:1 대응 (snake_case 그대로) |
 | `src/services/storage.ts` | `MapleLogRepository` 인터페이스 + `LocalStorageRepository`(로그인 필수 이전의 기기 기록 읽기·이전용) |
 | `src/services/supabaseRepository.ts` | Supabase 구현체 |
 | `src/services/migration.ts` | 게스트 → 계정 데이터 이전 |
@@ -98,7 +108,11 @@ npm test           # Vitest (저장소·이전·프록시·통계·OCR·React �
 | `supabase/migrations/*.sql` | 스키마 + RLS |
 | `src/context/MapleLogContext.tsx` | 전역 상태 (Context + `useMapleLog` / `useFilteredLogs` 훅) |
 | `src/utils/stats.ts` | 대시보드 계산 (기간, 날짜별 수익, 순위, 최고 기록, 목표) |
-| `src/components/DashboardStats.tsx` | 통계 화면 (차트는 HTML/CSS로 직접 그림) |
+| `src/utils/bosses.ts` | 보스 목록과 기본 결정 가격, 내 몫·주간 체크 계산 |
+| `src/components/DashboardParts.tsx` | 세 탭이 함께 쓰는 필터·카드·차트 (차트는 HTML/CSS로 직접 그림) |
+| `src/components/TotalDashboard.tsx` | 전체 탭 (사냥 + 보스) |
+| `src/components/HuntingDashboard.tsx` | 사냥 탭 |
+| `src/components/BossDashboard.tsx` | 보스 탭. 체크 목록은 `BossChecklist.tsx`, 보스 선택은 `BossPlanModal.tsx` |
 | `src/components/GoalCard.tsx` | 이번 달 목표 입력과 달성률 |
 | `api/_auth.ts` | 프록시 공통 로그인 확인 (함수로 배포되지 않음) |
 | `api/nexon/character.ts` | 넥슨 Open API 프록시 (400 / 401 / 429 / 502 / 503 규격) |

@@ -1,7 +1,7 @@
 /**
  * 도메인 타입 정의.
  *
- * `Character`, `HuntingLog`, `UserSettings` 는 spec.md 4장의 PostgreSQL(Supabase) 스키마와
+ * `Character`, `HuntingLog`, `BossClear`, `UserSettings` 는 spec.md 4장의 PostgreSQL(Supabase) 스키마와
  * 컬럼명을 따라 snake_case를 유지한다. 게스트의 user_id는 null이며,
  * 이전 중복 방지용 guest_log_id는 전송 시에만 추가한다.
  *
@@ -63,7 +63,38 @@ export type HuntingLogInsert = Omit<HuntingLog, 'id' | 'user_id' | 'created_at'>
 export type HuntingLogUpdate = Partial<HuntingLogInsert>;
 
 /* ------------------------------------------------------------------ */
-/* 3. user_settings                                                    */
+/* 3. boss_clears                                                      */
+/* ------------------------------------------------------------------ */
+export interface BossClear {
+  id: UUID;
+  user_id: UUID | null;
+  /** ON DELETE SET NULL */
+  character_id: UUID | null;
+  boss_name: string;
+  difficulty: string;
+  /** 처치 시점의 결정 가격 스냅샷 (파티로 나누기 전) */
+  crystal_price: number;
+  /** 1 ~ 6 */
+  party_size: number;
+  cleared_at: Timestamp;
+  /** 초기화 주기의 첫날 "YYYY-MM-DD" (주간 보스는 목요일, 월간 보스는 1일). 같은 주기의 중복 처치를 막는다 */
+  period_start: string;
+  created_at: Timestamp;
+}
+
+export type BossClearInsert = Omit<BossClear, 'id' | 'user_id' | 'created_at'>;
+export type BossClearUpdate = Pick<BossClear, 'party_size'>;
+
+/** 캐릭터가 매주(매월) 잡기로 고른 보스 */
+export interface BossPlanEntry {
+  boss_name: string;
+  difficulty: string;
+  /** 마지막에 쓴 파티 인원 */
+  party_size: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. user_settings                                                    */
 /* ------------------------------------------------------------------ */
 export interface UserSettings {
   user_id: UUID | null;
@@ -73,6 +104,10 @@ export interface UserSettings {
   favorite_grounds: string[];
   /** 이번 달 목표 수익(메소). 정하지 않으면 null */
   monthly_meso_goal: number | null;
+  /** 직접 고친 결정 가격 { "하드 스우": 48900000, ... }. 없는 보스는 기본 가격을 쓴다 */
+  boss_prices: Record<string, number>;
+  /** 캐릭터 id별로 잡을 보스 */
+  boss_plans: Record<UUID, BossPlanEntry[]>;
 }
 
 export type UserSettingsUpdate = Partial<Omit<UserSettings, 'user_id'>>;
@@ -83,6 +118,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   world_fragment_prices: {},
   favorite_grounds: ['아르테리아', '카르시온', '오디움', '도원경'],
   monthly_meso_goal: null,
+  boss_prices: {},
+  boss_plans: {},
 };
 
 /* ------------------------------------------------------------------ */
