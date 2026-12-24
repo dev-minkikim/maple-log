@@ -6,7 +6,7 @@
  *     1) /maplestory/v1/id               → ocid
  *     2) /maplestory/v1/character/basic  ┐ 병렬
  *        /maplestory/v1/character/stat   ┘ (final_stat 의 "전투력", 실패 시 0)
- * - 에러: 400(닉네임 누락/존재하지 않는 캐릭터) · 429(호출 한도 초과) · 502(넥슨 API 응답 오류)
+ * - 에러: 400(닉네임 누락/존재하지 않는 캐릭터) · 429(호출 한도 초과) · 502(키 오류·점검 등 넥슨 API 응답 오류)
  *
  * Vercel Node.js 런타임의 Web 표준 핸들러 시그니처(`export function GET(request: Request)`)를 사용하므로
  * 별도 의존성(@vercel/node)이 필요 없다. 클라이언트 번들과 섞이지 않도록 src/ 를 import 하지 않는다.
@@ -99,6 +99,17 @@ interface NexonStatResponse {
   final_stat?: Array<{ stat_name?: string; stat_value?: string | number | null }>;
 }
 
+/** 넥슨 오류 코드별 안내 (https://openapi.nexon.com/ko/guide/request-api/) */
+const NEXON_ERROR_MESSAGE: Record<string, string> = {
+  OPENAPI00002: '넥슨 API 권한이 없습니다. API 키 설정을 확인해주세요.',
+  OPENAPI00005: '넥슨 API 키가 올바르지 않습니다. API 키 설정을 확인해주세요.',
+  OPENAPI00009: '넥슨에서 데이터를 준비 중입니다. 잠시 후 다시 시도해주세요.',
+  OPENAPI00010: '게임 점검 중입니다. 점검이 끝난 뒤 다시 시도해주세요.',
+  OPENAPI00011: '넥슨 API 점검 중입니다. 잠시 후 다시 시도해주세요.',
+};
+/** 닉네임 조회 단계에서만 "존재하지 않는 캐릭터"로 보는 코드 (유효하지 않은 식별자·파라미터) */
+const NOT_FOUND_CODES = new Set(['OPENAPI00003', 'OPENAPI00004']);
+
 async function callNexon<T>(path: string, apiKey: string, isLookup = false): Promise<T> {
   let res: Response;
   try {
@@ -112,12 +123,14 @@ async function callNexon<T>(path: string, apiKey: string, isLookup = false): Pro
   if (res.status === 429) {
     throw new ProxyError(429, 'RATE_LIMITED', '넥슨 API 호출 한도를 초과했습니다. 잠시 후 다시 시도해주세요.');
   }
-  // 닉네임 조회 단계의 400/404 는 "존재하지 않는 캐릭터"
-  if (isLookup && (res.status === 400 || res.status === 404)) {
-    throw new ProxyError(400, 'NOT_FOUND', '존재하지 않는 캐릭터입니다.');
-  }
   if (!res.ok) {
-    throw new ProxyError(502, 'UPSTREAM_ERROR', `넥슨 API 응답 오류 (${res.status})`);
+    // 400 에는 잘못된 키·점검 등도 섞여 있으므로 상태가 아니라 오류 코드로 구분한다
+    const body = (await res.json().catch(() => null)) as { error?: { name?: string } } | null;
+    const code = body?.error?.name ?? '';
+    if (isLookup && NOT_FOUND_CODES.has(code)) {
+      throw new ProxyError(400, 'NOT_FOUND', '존재하지 않는 캐릭터입니다.');
+    }
+    throw new ProxyError(502, 'UPSTREAM_ERROR', NEXON_ERROR_MESSAGE[code] ?? `넥슨 API 응답 오류 (${res.status})`);
   }
 
   try {

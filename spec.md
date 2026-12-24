@@ -90,11 +90,11 @@
        - `GET https://open.api.nexon.com/maplestory/v1/character/stat?ocid={ocid}` (`final_stat` 배열에서 `전투력` 추출; 항목 미존재 또는 파싱 불가 시 `0` 처리)
    - 헤더: `x-nxopen-api-key: process.env.NEXON_OPEN_API_KEY`
    - **에러 응답 규격:**
-     - `400`: 닉네임 누락 또는 존재하지 않는 캐릭터
+     - `400`: 닉네임 누락 또는 존재하지 않는 캐릭터 (닉네임 조회의 `OPENAPI00003`·`OPENAPI00004`)
      - `429`: 넥슨 API 호출 한도 초과
-     - `502`: 넥슨 API 응답 오류
+     - `502`: 넥슨 API 응답 오류. 키 오류·데이터 준비 중·점검은 넥슨 오류 코드로 구분해 원인을 안내
 3. **로컬 개발 폴백 (`src/services/nexonApi.ts`):**
-   - 일반 `vite dev` 환경 등 서버리스 프록시가 없는 상태에서 호출 실패(404/네트워크 오류) 시 로컬 Mock 캐릭터(`isMock: true`)로 자동 폴백하며, UI에 `Mock` 배지를 표시. 갱신 시 OCID와 Mock 여부가 모두 일치해야 하며 실제 캐릭터는 Mock으로 대체할 수 없다
+   - 일반 `vite dev` 환경 등 서버리스 프록시가 없는 상태에서 호출 실패(404/네트워크 오류) 시 로컬 Mock 캐릭터(`isMock: true`)로 자동 폴백하며, UI에 `Mock` 배지를 표시. 갱신 시 OCID와 Mock 여부가 모두 일치해야 하며 실제 캐릭터는 Mock으로 대체할 수 없다. 배포 빌드에서는 폴백하지 않고 오류를 안내한다
 4. **Client 응답 포맷:**
 ```json
 {

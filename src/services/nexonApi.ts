@@ -60,7 +60,7 @@ function isCharacterResponse(value: unknown): value is NexonCharacterResponse {
  * 캐릭터 조회.
  * - 프록시 정상 응답 → 그대로 반환 (키 미설정 시 프록시가 isMock: true 반환)
  * - 400 / 429 / 502 → NexonApiError (사용자에게 노출할 오류)
- * - 404 / 네트워크 오류 / JSON 아닌 응답(로컬 vite dev 의 SPA 폴백 등) → 최초 검색 또는 동일 Mock 갱신만 폴백
+ * - 404 / 네트워크 오류 / JSON 아닌 응답(로컬 vite dev 의 SPA 폴백 등) → 개발 서버에서만 최초 검색 또는 동일 Mock 갱신에 폴백, 배포 빌드는 502
  */
 export async function fetchCharacter(name: string, signal?: AbortSignal, expectedOcid?: string): Promise<NexonCharacterResponse> {
   const trimmed = name.trim();
@@ -74,6 +74,9 @@ export async function fetchCharacter(name: string, signal?: AbortSignal, expecte
     return result;
   };
   const fallback = () => {
+    if (!import.meta.env.DEV) {
+      throw new NexonApiError(502, '캐릭터 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+    }
     if (expectedOcid !== undefined && !expectedOcid.startsWith(MOCK_OCID_PREFIX)) {
       throw new NexonApiError(502, '실제 캐릭터 정보를 확인할 수 없어 갱신을 중단했어요.');
     }
