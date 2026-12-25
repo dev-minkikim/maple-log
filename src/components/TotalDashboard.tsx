@@ -203,7 +203,7 @@ export default function TotalDashboard({ onAddBoss }: { onAddBoss: () => void })
       </div>
       <GoalCard />
       <TimelineChart logs={logs} clears={clears} />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <CharacterIncome />
         <RecentActivity />
       </div>
