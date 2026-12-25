@@ -18,15 +18,18 @@ function MockBadge() {
 
 export function CharacterAvatar({ character, size = 'lg' }: { character: Character; size?: 'sm' | 'lg' }) {
   const [broken, setBroken] = useState(false);
-  const cls = size === 'lg' ? 'size-20' : 'size-10';
+  const cls = size === 'lg' ? 'size-20 sm:size-24' : 'size-10';
   if (character.avatar_url && !broken) {
+    // 넥슨 캐릭터 그림은 투명 여백이 넓어서, 캐릭터가 있는 가운데만 확대해 보여준다
     return (
-      <img
-        src={character.avatar_url}
-        alt={`${character.nickname} 아바타`}
-        className={`${cls} shrink-0 rounded-xl bg-slate-100 object-contain [image-rendering:pixelated]`}
-        onError={() => setBroken(true)}
-      />
+      <div className={`${cls} relative shrink-0 overflow-hidden rounded-xl bg-slate-100`}>
+        <img
+          src={character.avatar_url}
+          alt={`${character.nickname} 아바타`}
+          className="absolute top-[-87%] left-[-63%] size-[240%] max-w-none"
+          onError={() => setBroken(true)}
+        />
+      </div>
     );
   }
   return (
