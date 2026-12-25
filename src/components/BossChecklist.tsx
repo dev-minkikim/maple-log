@@ -5,6 +5,7 @@ import { bossKey, buildChecklist, MAX_PARTY_SIZE, periodKey, type ChecklistRow }
 import { formatMesoShort, startOfWeek } from '../utils/format';
 import BossPlanModal from './BossPlanModal';
 import { CardTitle } from './DashboardParts';
+import { BossIcon } from './GameIcon';
 
 const dayFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
 
@@ -157,7 +158,7 @@ function BossRow({
     return (
       <button
         type="button"
-        className="flex h-10 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:cursor-default disabled:opacity-40"
+        className="flex h-10 w-8 items-center sm:w-9 justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:cursor-default disabled:opacity-40"
         aria-label={`${label} 파티 인원 ${name}`}
         disabled={busy || next < 1 || next > MAX_PARTY_SIZE}
         onClick={() => onParty(next)}
@@ -169,7 +170,7 @@ function BossRow({
 
   return (
     <li
-      className={`flex items-center gap-2 rounded-xl border py-1 pr-3 pl-1 transition ${
+      className={`flex items-center gap-2 rounded-xl border py-1 pr-2 pl-1 transition sm:pr-3 ${
         checked ? 'border-teal-500 bg-teal-50' : 'border-slate-200 bg-white'
       }`}
     >
@@ -180,7 +181,7 @@ function BossRow({
         aria-label={label}
         disabled={busy || (!checked && row.price === null)}
         onClick={onToggle}
-        className="flex min-h-13 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-maple-orange disabled:cursor-default"
+        className="flex min-h-13 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 sm:gap-2.5 sm:px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-maple-orange disabled:cursor-default"
       >
         <span
           className={`flex size-6 shrink-0 items-center justify-center rounded-md border-2 ${
@@ -189,6 +190,7 @@ function BossRow({
         >
           {checked && <Check className="size-4" strokeWidth={3} aria-hidden />}
         </span>
+        <BossIcon name={row.boss_name} className="size-8 sm:size-11" />
         <span className="min-w-0">
           <b className="block text-sm leading-snug break-keep text-slate-900">{label}</b>
           <span className="block text-[13px] break-keep text-slate-500">
@@ -201,7 +203,7 @@ function BossRow({
       <span className="flex shrink-0 flex-col items-end sm:flex-row sm:items-center">
         <span className="flex items-center text-[13px] text-slate-600">
           {stepper(-1, '줄이기', <Minus className="size-4" aria-hidden />)}
-          <span className="w-8 text-center">{row.party_size}인</span>
+          <span className="w-7 text-center sm:w-8">{row.party_size}인</span>
           {stepper(1, '늘리기', <Plus className="size-4" aria-hidden />)}
         </span>
         <b className={`text-right text-sm sm:w-20 ${checked ? 'text-teal-800' : 'text-slate-500'}`}>

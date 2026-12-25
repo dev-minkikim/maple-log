@@ -4,6 +4,7 @@ import { useMapleLog } from '../context/MapleLogContext';
 import type { BossPlanEntry, Character } from '../types/maple';
 import { BOSSES, calcBossShare, crystalPrice, type BossCycle } from '../utils/bosses';
 import { formatMeso, formatMesoShort } from '../utils/format';
+import { BossIcon } from './GameIcon';
 import Modal from './Modal';
 
 const SECTIONS: { cycle: BossCycle; title: string }[] = [
@@ -73,6 +74,7 @@ export default function BossPlanModal({ character, onClose }: { character: Chara
             <ul className="divide-y divide-slate-200">
               {BOSSES.filter((b) => b.cycle === cycle).map((b) => (
                 <li key={b.name} className="flex items-center gap-3 py-1.5">
+                  <BossIcon name={b.name} />
                   <span className={`min-w-0 flex-1 text-sm ${picked[b.name] ? 'font-bold text-slate-900' : 'text-slate-600'}`}>
                     {b.name}
                   </span>

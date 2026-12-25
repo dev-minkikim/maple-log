@@ -338,23 +338,30 @@ export default function HuntingDashboard() {
         <Hero title="사냥 수익" total={s.totalProfit} rate={profitRate}>
           <ShareBar
             parts={[
-              { label: '순메소', value: s.totalMeso, swatch: 'bg-chart-meso' },
-              { label: '조각', value: s.totalFragmentValue, swatch: 'bg-maple-erda' },
+              { label: '순메소', value: s.totalMeso, swatch: 'bg-chart-meso', icon: 'meso' },
+              { label: '조각', value: s.totalFragmentValue, swatch: 'bg-maple-erda', icon: 'fragment' },
             ]}
           />
         </Hero>
         <div className="grid grid-cols-2 gap-3">
           <Kpi
+            icon="meso"
             label="평균 시급"
             value={s.count > 0 ? formatMesoShort(s.weightedHourlyProfit) : '-'}
             sub={s.count > 0 && hourlyRate !== null ? `지난달보다 ${formatRate(hourlyRate)}` : '총수익 ÷ 총시간'}
           />
           <Kpi
+            icon="fragment"
             label="솔 에르다 조각"
             value={`${formatNumber(s.totalFragments)}개`}
             sub={s.totalMinutes > 0 ? `시간당 ${formatFragments(s.totalFragments / (s.totalMinutes / 60))}` : '기록 없음'}
           />
-          <Kpi label="시간당 경험치" value={formatExp(hourlyExp(expLogs))} sub={expName ? `${expName} 기준` : '경험치를 적은 기록 기준'} />
+          <Kpi
+            icon="exp"
+            label="시간당 경험치"
+            value={formatExp(hourlyExp(expLogs))}
+            sub={expName ? `${expName} 기준` : '경험치를 적은 기록 기준'}
+          />
           <Kpi label="사냥 시간" value={formatDuration(s.totalMinutes)} sub={`${formatNumber(s.count)}회 기록`} />
         </div>
       </div>

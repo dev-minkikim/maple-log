@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import AuthGate from './components/AuthGate';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { GameIconsProvider } from './context/GameIconsContext';
 import { MapleLogProvider } from './context/MapleLogContext';
 import { supabase } from './services/supabaseClient';
 import { SupabaseRepository } from './services/supabaseRepository';
@@ -32,7 +33,9 @@ createRoot(root).render(
     <AuthProvider>
       <AuthGate>
         <DataProvider>
-          <App />
+          <GameIconsProvider>
+            <App />
+          </GameIconsProvider>
         </DataProvider>
       </AuthGate>
     </AuthProvider>

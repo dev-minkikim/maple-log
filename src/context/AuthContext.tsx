@@ -25,6 +25,10 @@ function redirectUrl(): string {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
+const SIGNUP_BLOCKED = '가입할 수 없는 앱이에요. 등록된 계정으로 로그인해주세요.';
+/** 새 가입을 막아둔 상태에서 등록되지 않은 계정으로 로그인할 때의 오류 코드 */
+const isSignupBlocked = (code: string | null | undefined) => code === 'signup_disabled' || code === 'otp_disabled';
+
 /** OAuth 실패 시 Supabase가 붙여 보내는 ?error_description=… 을 읽고 URL 정리 */
 function consumeUrlAuthError(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -32,6 +36,7 @@ function consumeUrlAuthError(): string | null {
   const desc = params.get('error_description') ?? hash.get('error_description');
   if (!desc) return null;
   window.history.replaceState(null, '', redirectUrl());
+  if (isSignupBlocked(params.get('error_code') ?? hash.get('error_code'))) return SIGNUP_BLOCKED;
   return desc.replace(/\+/g, ' ');
 }
 
@@ -76,9 +81,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) throw new Error('Supabase가 설정되지 않았습니다.');
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
-      options: { emailRedirectTo: redirectUrl(), shouldCreateUser: true },
+      options: { emailRedirectTo: redirectUrl(), shouldCreateUser: false },
     });
     if (error) {
+      if (isSignupBlocked(error.code)) throw new Error(SIGNUP_BLOCKED);
       if (error.status === 429) throw new Error('메일 전송 한도를 초과했어요. 잠시 후 다시 시도해주세요.');
       throw new Error(error.message);
     }

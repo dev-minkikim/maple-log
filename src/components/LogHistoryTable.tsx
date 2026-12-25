@@ -13,16 +13,23 @@ import {
 } from '../utils/format';
 import { findBests } from '../utils/stats';
 import { DeleteButton } from './DashboardParts';
+import { ItemIcon } from './GameIcon';
 
 const PAGE_SIZE = 20;
 
 function Rates({ log }: { log: HuntingLog }) {
   const parts: string[] = [];
-  if (log.exp_gained_percent != null && log.exp_gained_percent > 0) parts.push(`경험치 +${formatNumber(log.exp_gained_percent, 3)}%`);
+  const exp = log.exp_gained_percent ?? 0;
+  if (exp > 0) parts.push(`경험치 +${formatNumber(exp, 3)}%`);
   if (log.meso_rate) parts.push(`메획 ${log.meso_rate}%`);
   if (log.drop_rate) parts.push(`아획 ${log.drop_rate}%`);
   if (parts.length === 0) return null;
-  return <span className="text-[11px] text-slate-500">{parts.join(' · ')}</span>;
+  return (
+    <span className="text-[11px] text-slate-500">
+      {exp > 0 && <ItemIcon name="exp" className="mr-1 size-4 align-[-0.3em]" />}
+      {parts.join(' · ')}
+    </span>
+  );
 }
 
 function RecordBadge() {
@@ -157,11 +164,17 @@ export default function LogHistoryTable() {
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
                     <div>
-                      <p className="text-slate-500">순메소</p>
+                      <p className="text-slate-500">
+                        <ItemIcon name="meso" className="mr-1 size-4 align-[-0.25em]" />
+                        순메소
+                      </p>
                       <p className="font-semibold text-orange-700">{formatMeso(log.pure_meso)}</p>
                     </div>
                     <div>
-                      <p className="text-slate-500">조각</p>
+                      <p className="text-slate-500">
+                        <ItemIcon name="fragment" className="mr-1 size-4 align-[-0.25em]" />
+                        조각
+                      </p>
                       <p className="font-semibold text-purple-700">{formatNumber(log.sol_erda_fragments)}개</p>
                     </div>
                     <div>
@@ -190,8 +203,14 @@ export default function LogHistoryTable() {
                   <th className="px-2 py-2 font-medium">캐릭터</th>
                   <th className="px-2 py-2 font-medium">사냥터</th>
                   <th className="px-2 py-2 text-right font-medium">시간</th>
-                  <th className="px-2 py-2 text-right font-medium">순메소</th>
-                  <th className="px-2 py-2 text-right font-medium">조각</th>
+                  <th className="px-2 py-2 text-right font-medium whitespace-nowrap">
+                    <ItemIcon name="meso" className="mr-1 size-4 align-[-0.25em]" />
+                    순메소
+                  </th>
+                  <th className="px-2 py-2 text-right font-medium whitespace-nowrap">
+                    <ItemIcon name="fragment" className="mr-1 size-4 align-[-0.25em]" />
+                    조각
+                  </th>
                   <th className="px-2 py-2 text-right font-medium">실질 수익</th>
                   <th className="px-2 py-2 text-right font-medium">시급</th>
                   <th className="px-2 py-2 font-medium">메모</th>

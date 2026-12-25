@@ -7,6 +7,7 @@ import { formatDateTime, formatMeso, formatMesoShort, formatNumber, toLocalDateK
 import { changeRate, isLastMonthToDate } from '../utils/stats';
 import BossChecklist from './BossChecklist';
 import { CardTitle, DashboardFilters, DeleteButton, Empty, GridLine, Hero, Kpi, niceScale, Tip } from './DashboardParts';
+import { BossIcon } from './GameIcon';
 
 const WEEKS = 8;
 const TOP_BOSSES = 8;
@@ -104,7 +105,8 @@ function BossRanking({ clears }: { clears: BossClear[] }) {
       ) : (
         <ol className="space-y-3">
           {rows.map((r) => (
-            <li key={r.label} className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_4.25rem] items-center gap-3 text-sm">
+            <li key={r.label} className="grid grid-cols-[2.25rem_minmax(0,1.1fr)_minmax(0,1fr)_4.25rem] items-center gap-3 text-sm">
+              <BossIcon name={r.name} />
               <span className="min-w-0">
                 <b className="block leading-snug break-keep text-slate-900">{r.label}</b>
                 <span className="text-[13px] text-slate-500">{r.count}번 처치</span>
@@ -162,10 +164,15 @@ function BossHistory({ clears }: { clears: BossClear[] }) {
                 <tr key={c.id} className="border-b border-slate-200 last:border-0">
                   <td className="hidden py-2.5 pr-2 whitespace-nowrap text-slate-600 sm:table-cell">{formatDateTime(c.cleared_at)}</td>
                   <td className="py-2.5 pr-2">
-                    <span className="font-medium break-keep text-slate-800">{bossKey(c.boss_name, c.difficulty)}</span>
-                    <span className="block text-[13px] text-slate-500">
-                      <span className="sm:hidden">{formatDateTime(c.cleared_at)} · </span>
-                      {(c.character_id && characterMap.get(c.character_id)?.nickname) || '미지정'}
+                    <span className="flex items-center gap-2.5">
+                      <BossIcon name={c.boss_name} />
+                      <span className="min-w-0">
+                        <span className="font-medium break-keep text-slate-800">{bossKey(c.boss_name, c.difficulty)}</span>
+                        <span className="block text-[13px] text-slate-500">
+                          <span className="sm:hidden">{formatDateTime(c.cleared_at)} · </span>
+                          {(c.character_id && characterMap.get(c.character_id)?.nickname) || '미지정'}
+                        </span>
+                      </span>
                     </span>
                   </td>
                   <td className="hidden px-2 py-2.5 text-right whitespace-nowrap text-slate-600 sm:table-cell">{formatMeso(c.crystal_price)}</td>
@@ -241,7 +248,7 @@ export default function BossDashboard() {
           )}
         </Hero>
         <div className="grid grid-cols-2 gap-3">
-          <Kpi label="이번 주 보스 수익" value={formatMesoShort(sumShares(week))} sub={`${week.length}마리 처치`} />
+          <Kpi icon="crystal" label="이번 주 보스 수익" value={formatMesoShort(sumShares(week))} sub={`${week.length}마리 처치`} />
           <Kpi
             label="남은 보스"
             value={plan.length > 0 ? `${left.length}마리` : '-'}

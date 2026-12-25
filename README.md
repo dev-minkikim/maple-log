@@ -69,6 +69,13 @@ npm test           # Vitest (저장소·이전·프록시·통계·OCR·React �
   - 하보크는 가격을 확인하지 못해 비워 두었습니다. 설정에서 입력해야 체크할 수 있습니다.
 - 일간 보스와 지난주에 체크하지 못한 보스를 뒤늦게 추가하는 기능은 없습니다.
 
+## 게임 아이콘과 접근 제한
+
+- 보스·메소·솔 에르다 조각·경험치·결정 이미지는 넥슨 저작물이라 이 저장소에 넣지 않습니다. Supabase 비공개 보관함 `game-icons`에 `icons.json` 파일 하나로 올리며, 로그인해야 읽을 수 있습니다. 보관함과 읽기 규칙은 `supabase/migrations/20261225000000_game_icons_bucket.sql`로 만듭니다.
+- 파일 형식은 `{ "bosses": { "보스 이름": "data:image/png;base64,…" }, "items": { "meso", "fragment", "exp", "crystal" } }`입니다. 보스 이름은 `src/utils/bosses.ts`와 같아야 합니다.
+- 파일이나 이미지가 없으면 보스는 첫 글자로, 나머지는 이미지 없이 보여줍니다.
+- 본인만 쓰려면 Supabase 대시보드의 로그인 설정에서 **Allow new users to sign up**을 꺼야 합니다. 켜져 있으면 새로 가입한 사람도 앱과 이미지를 볼 수 있습니다.
+
 ## 시작·끝 스샷 자동 입력 (OCR)
 
 재획 시작과 끝에 **인벤토리 창을 연 상태로** 게임 스샷(PrtSc)을 찍고, 기록 추가 창 맨 위 두 칸에 올리면 순메소·솔 에르다 조각·경험치(%)·소요 시간·사냥 일시가 채워집니다. (끝 − 시작)
@@ -110,6 +117,7 @@ npm test           # Vitest (저장소·이전·프록시·통계·OCR·React �
 | `src/utils/stats.ts` | 대시보드 계산 (기간, 날짜별 수익, 순위, 최고 기록, 목표) |
 | `src/utils/bosses.ts` | 보스 목록과 기본 결정 가격, 내 몫·주간 체크 계산 |
 | `src/components/DashboardParts.tsx` | 세 탭이 함께 쓰는 필터·카드·차트 (차트는 HTML/CSS로 직접 그림) |
+| `src/services/gameIcons.ts` | 비공개 보관함에서 게임 아이콘 불러오기 (화면 조각은 `src/components/GameIcon.tsx`) |
 | `src/components/TotalDashboard.tsx` | 전체 탭 (사냥 + 보스) |
 | `src/components/HuntingDashboard.tsx` | 사냥 탭 |
 | `src/components/BossDashboard.tsx` | 보스 탭. 체크 목록은 `BossChecklist.tsx`, 보스 선택은 `BossPlanModal.tsx` |

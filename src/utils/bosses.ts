@@ -137,6 +137,8 @@ export function bossWeeks(clears: readonly BossClear[], now: Date, weeks: number
 }
 
 export interface BossStat {
+  /** 난이도를 뺀 보스 이름 */
+  name: string;
   label: string;
   count: number;
   value: number;
@@ -146,7 +148,7 @@ export function rankBosses(clears: readonly BossClear[]): BossStat[] {
   const map = new Map<string, BossStat>();
   for (const c of clears) {
     const label = bossKey(c.boss_name, c.difficulty);
-    const stat = map.get(label) ?? { label, count: 0, value: 0 };
+    const stat = map.get(label) ?? { name: c.boss_name, label, count: 0, value: 0 };
     stat.count += 1;
     stat.value += calcBossShare(c);
     map.set(label, stat);

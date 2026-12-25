@@ -140,7 +140,7 @@ export default function App() {
           )}
           {view === 'boss' && <BossDashboard />}
           <footer className="pt-4 pb-8 text-center text-[11px] text-slate-500">
-            MapleLog은 넥슨과 무관한 팬메이드 도구입니다 · Data based on NEXON Open API
+            MapleLog은 넥슨과 무관한 팬메이드 도구입니다 · Data based on NEXON Open API · 게임 이미지 출처: 넥슨 메이플스토리
           </footer>
         </main>
       )}

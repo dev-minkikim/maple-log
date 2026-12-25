@@ -92,7 +92,7 @@ describe('보스 통계', () => {
   });
   it('보스와 난이도별 합계가 큰 순서', () => {
     expect(rankBosses(list)).toEqual([
-      { label: '하드 윌', count: 1, value: 500 }, { label: '하드 스우', count: 2, value: 350 },
+      { name: '윌', label: '하드 윌', count: 1, value: 500 }, { name: '스우', label: '하드 스우', count: 2, value: 350 },
     ]);
   });
   it('같은 날 같은 캐릭터의 기록을 한 줄로 묶음', () => {

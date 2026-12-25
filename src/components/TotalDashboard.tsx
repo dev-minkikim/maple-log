@@ -1,4 +1,4 @@
-import { ClipboardList, Plus, Swords } from 'lucide-react';
+import { ClipboardList, NotebookPen, Plus, Swords } from 'lucide-react';
 import { useMemo } from 'react';
 import {
   useCharacterClears,
@@ -13,6 +13,7 @@ import { calcTotalProfit, formatDuration, formatMesoShort, formatNumber, summari
 import { changeRate, isInPeriod, isLastMonthToDate, lastMonthToDate } from '../utils/stats';
 import { BossLoadNotice } from './BossDashboard';
 import { CardTitle, DashboardFilters, Empty, Hero, Kpi, ShareBar, TimelineChart } from './DashboardParts';
+import { BossIcon, ItemIcon } from './GameIcon';
 import GoalCard from './GoalCard';
 
 const RECENT = 8;
@@ -79,18 +80,18 @@ function RecentActivity() {
     return [
       ...logs.slice(0, RECENT).map((l) => ({
         key: l.id,
-        boss: false,
+        boss: null,
         at: l.hunted_at,
         title: l.hunting_ground,
-        sub: `${name(l.character_id)} · ${formatDuration(l.duration_minutes)}`,
+        sub: `사냥 · ${name(l.character_id)} · ${formatDuration(l.duration_minutes)}`,
         value: calcTotalProfit(l),
       })),
       ...groupClearsByDay(clears).slice(0, RECENT).map((g) => ({
         key: g.key,
-        boss: true,
+        boss: g.clears[0].boss_name,
         at: g.at,
         title: bossKey(g.clears[0].boss_name, g.clears[0].difficulty) + (g.clears.length > 1 ? ` 외 ${g.clears.length - 1}마리` : ''),
-        sub: name(g.characterId),
+        sub: `보스 · ${name(g.characterId)}`,
         value: g.value,
       })),
     ]
@@ -108,11 +109,13 @@ function RecentActivity() {
           {rows.map((r) => (
             <li key={r.key} className="flex items-center gap-3 py-2.5 text-sm first:pt-0 last:pb-0">
               <span className="w-10 shrink-0 text-slate-500">{shortDate(r.at)}</span>
-              <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${r.boss ? 'bg-teal-100 text-teal-900' : 'bg-orange-100 text-orange-900'}`}
-              >
-                {r.boss ? '보스' : '사냥'}
-              </span>
+              {r.boss ? (
+                <BossIcon name={r.boss} />
+              ) : (
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-orange-100">
+                  <ItemIcon name="meso" className="size-6" fallback={<NotebookPen className="size-5 text-maple-orange" aria-hidden />} />
+                </span>
+              )}
               <span className="min-w-0 flex-1">
                 <b className="block truncate text-slate-900">{r.title}</b>
                 <span className="block truncate text-[13px] text-slate-500">{r.sub}</span>
@@ -181,15 +184,15 @@ export default function TotalDashboard({ onAddBoss }: { onAddBoss: () => void })
         <Hero title="총수익" total={total} rate={rate}>
           <ShareBar
             parts={[
-              { label: '순메소', value: hunting.totalMeso, swatch: 'bg-chart-meso' },
-              { label: '조각', value: hunting.totalFragmentValue, swatch: 'bg-maple-erda' },
-              { label: '보스 결정', value: boss, swatch: 'bg-chart-boss' },
+              { label: '순메소', value: hunting.totalMeso, swatch: 'bg-chart-meso', icon: 'meso' },
+              { label: '조각', value: hunting.totalFragmentValue, swatch: 'bg-maple-erda', icon: 'fragment' },
+              { label: '보스 결정', value: boss, swatch: 'bg-chart-boss', icon: 'crystal' },
             ]}
           />
         </Hero>
         <div className="grid grid-cols-2 gap-3">
-          <Kpi label="사냥 수익" value={formatMesoShort(hunting.totalProfit)} sub={share(hunting.totalProfit)} />
-          <Kpi label="보스 수익" value={formatMesoShort(boss)} sub={share(boss)} />
+          <Kpi icon="meso" label="사냥 수익" value={formatMesoShort(hunting.totalProfit)} sub={share(hunting.totalProfit)} />
+          <Kpi icon="crystal" label="보스 수익" value={formatMesoShort(boss)} sub={share(boss)} />
           <Kpi
             label="사냥 시간"
             value={formatDuration(hunting.totalMinutes)}

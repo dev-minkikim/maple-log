@@ -1,11 +1,13 @@
 import { Trash2, Users } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMapleLog } from '../context/MapleLogContext';
+import type { ItemIconName } from '../services/gameIcons';
 import type { BossClear, HuntingLog, PeriodFilter } from '../types/maple';
 import { calcBossShare } from '../utils/bosses';
 import { calcTotalProfit, formatDuration, formatMesoShort, formatNumber } from '../utils/format';
 import { buildTimeline, isInPeriod, type TimelineBucket } from '../utils/stats';
 import { CharacterAvatar } from './CharacterHeader';
+import { ItemIcon } from './GameIcon';
 
 /** 전체·사냥·보스 탭이 함께 쓰는 필터, 카드, 차트 */
 
@@ -205,9 +207,10 @@ export function Hero({
           {filter.period === 'all' ? '전체 기간' : PERIODS.find((p) => p.value === filter.period)?.label} {title}
         </p>
         <p
-          className="mt-1 text-[clamp(2.4rem,6.5vw,4.25rem)] leading-none font-extrabold tracking-tight text-slate-900"
+          className="mt-1 flex items-center gap-3 text-[clamp(2.4rem,6.5vw,4.25rem)] leading-none font-extrabold tracking-tight text-slate-900"
           title={`${formatNumber(total)} 메소`}
         >
+          <ItemIcon name="meso" className="size-[0.8em]" />
           {formatMesoShort(total)}
         </p>
         <p className="mt-3">
@@ -230,7 +233,7 @@ export function Hero({
 }
 
 /** 총수익이 무엇으로 이루어졌는지 보여주는 막대와 범례 */
-export function ShareBar({ parts }: { parts: { label: string; value: number; swatch: string }[] }) {
+export function ShareBar({ parts }: { parts: { label: string; value: number; swatch: string; icon: ItemIconName }[] }) {
   const total = parts.reduce((acc, p) => acc + p.value, 0);
   return (
     <>
@@ -243,6 +246,7 @@ export function ShareBar({ parts }: { parts: { label: string; value: number; swa
         {parts.map((p) => (
           <span key={p.label}>
             <Swatch className={p.swatch} />
+            <ItemIcon name={p.icon} className="mr-1 size-5 align-[-0.3em]" />
             {p.label} <b className="text-slate-900">{formatMesoShort(p.value)}</b>{' '}
             {formatNumber(total > 0 ? (p.value / total) * 100 : 0)}%
           </span>
@@ -252,10 +256,13 @@ export function ShareBar({ parts }: { parts: { label: string; value: number; swa
   );
 }
 
-export function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Kpi({ label, value, sub, icon }: { label: string; value: string; sub: string; icon?: ItemIconName }) {
   return (
     <div className="card flex flex-col justify-between gap-1 p-4">
-      <p className="text-sm font-semibold text-slate-600">{label}</p>
+      <p className="flex min-h-7 items-center gap-1.5 text-sm font-semibold break-keep text-slate-600">
+        {icon && <ItemIcon name={icon} className="size-7" />}
+        {label}
+      </p>
       <p className="text-[clamp(1.3rem,2.5vw,1.75rem)] leading-tight font-bold tracking-tight text-slate-900">{value}</p>
       <p className="text-[13px] break-keep text-slate-500">{sub}</p>
     </div>

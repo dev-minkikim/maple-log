@@ -11,3 +11,6 @@ tests/fixtures/hunt-screens/*.jpeg
 tests/fixtures/hunt-screens/*.png
 tests/fixtures/hunt-screens/*.webp
 tests/fixtures/hunt-screens/*.expected.json
+
+# 게임 아이콘 원본 (넥슨 저작물, Supabase 비공개 보관함에만 올린다)
+/game-icons/
