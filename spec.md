@@ -169,7 +169,7 @@ CREATE TABLE user_settings (
   user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   default_fragment_price BIGINT NOT NULL DEFAULT 10000000,
   world_fragment_prices JSONB NOT NULL DEFAULT '{}'::jsonb,
-  favorite_grounds TEXT[] DEFAULT ARRAY['아르테리아', '카르시온', '오디움', '도원경'],
+  favorite_grounds TEXT[] DEFAULT ARRAY['아르테리아', '카르시온', '오디움', '도원경', '탈라하트'],
   doping_alert_interval_min INT NOT NULL DEFAULT 30, -- 사용하지 않음 (타이머 제거 전 설정)
   sound_enabled BOOLEAN NOT NULL DEFAULT true,       -- 사용하지 않음 (타이머 제거 전 설정)
   monthly_meso_goal BIGINT CHECK (monthly_meso_goal BETWEEN 1 AND 9007199254740991),
