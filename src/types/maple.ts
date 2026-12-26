@@ -116,7 +116,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   user_id: null,
   default_fragment_price: 10_000_000,
   world_fragment_prices: {},
-  favorite_grounds: ['아르테리아', '카르시온', '오디움', '도원경'],
+  favorite_grounds: ['아르테리아', '카르시온', '오디움', '도원경', '탈라하트'],
   monthly_meso_goal: null,
   boss_prices: {},
   boss_plans: {},
